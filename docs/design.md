@@ -1,0 +1,155 @@
+# verald-vip design notes
+
+VIPs built on Verald, and the parts they share. This file records the
+decisions made so far and the reasons behind them. The first VIP is AXI4,
+ported from tvip-axi; the parts it needs from tue and tvip-common come with
+it.
+
+Status: the skeleton (step 1 below). The AXI interface and its types are
+defined and exported; an example testbench binds clocking blocks to them.
+
+- [Layout](#layout)
+- [Dependencies](#dependencies)
+- [The AXI interface and its widths](#the-axi-interface-and-its-widths)
+- [Parts taken from tue and tvip-common](#parts-taken-from-tue-and-tvip-common)
+- [The AXI VIP](#the-axi-vip)
+- [Steps](#steps)
+
+## Layout
+
+```
+common/          verald-vip-common: parts with no interface of their own
+axi/             the Veryl project `verald_axi` and its Rust crate `verald-axi`
+  Veryl.toml     [properties] (the widths), [[exports]] (the crate)
+  src/           Veryl and Rust side by side
+examples/axi/    a testbench of the VIP (master and slave connected, later)
+```
+
+- A VIP is a Veryl project with its Rust crate as an `[[exports]]`
+  package, as Verald's `examples/regblock/vip`: a project using the VIP
+  takes it in as a Veryl dependency, and its testbench depends on the
+  crate.
+- The Veryl sources and the Rust sources share `src/`: the VIP is only
+  ever taken in as a dependency, so the SystemVerilog generated from it
+  lands in the project taking it in, never beside the sources.
+- An example has the same layout: its testbench's crate is the project's
+  one component (`[[components]] path = "."`), its Rust and Veryl sources
+  in `src/`. Veryl builds the component under `target/veryl-components`,
+  apart from Cargo's own builds in the same `target/`.
+
+## Dependencies
+
+- The crates depend on Verald through git
+  (`https://github.com/taichi-ishitani/verald`), so this repository builds
+  on its own. For local development a `.cargo/config.toml` at the top of
+  this repository, not committed, patches it to a checkout
+  (`[patch."https://github.com/taichi-ishitani/verald"]`). Cargo looks for
+  it from the directory it runs in up, so it covers every crate here,
+  examples included, each being a package of its own.
+- `Cargo.lock` is not kept: with the patch in effect it would record the
+  path rather than the git source.
+
+## The AXI interface and its widths
+
+- The interface is not generic: its signals have fixed widths, the
+  largest by default (ID 32 bits, address 64 bits, data 1024 bits, as
+  tvip's `TVIP_AXI_MAX_*`). The widths are the project's properties
+  (`$prop::ID_WIDTH`, `ADDRESS_WIDTH`, `DATA_WIDTH`), so a project taking
+  the VIP in narrows them through `properties` in its `[dependencies]`.
+- `axi_pkg` defines the signals' types (`axi_id`, `axi_address`,
+  `axi_data`, `axi_strobe`, .., and the enums of the burst size, the burst
+  type and the response) and `axi_if` declares its signals with them; both
+  are `#[export]`, and the crate generates them with `import!`.
+- The limits on the properties (ID 1 to 32 bits, address 1 to 64, data a
+  power of two from 8 to 1024) are checked by `const` assertions in the
+  crate on the generated constants, since Veryl has no check at compile
+  time: a project setting one beyond them fails to build its testbench.
+- Checked in the skeleton:
+  - A project's override reaches the crate: Veryl writes the description
+    (`veryl.types.json`) into the VIP's crate with the overridden widths,
+    and `import!` generates the modports from it.
+  - The interface's members are described by their widths, not by the
+    alias they were declared with (`awid` is 32 bits, not `axi_id`); only
+    enums and structs keep their names.
+  - The generated names: `axi_pkg::AxiData`, `AxiBurstSize::BurstSize1Byte`,
+    `axi_if::Master`, ...
+- A project takes the VIP in once. Taken in twice with different
+  properties (`project = "verald_axi"` under two names), both would write
+  the one description in the VIP's crate, the last written winning, and
+  the crate would be compiled once, at those widths; this is not
+  supported.
+
+### Types in the modports and in the items
+
+The Rust type `import!` gives a signal follows its width (`u8` to `u128`,
+`BigUint` beyond 128 bits), so it changes with the properties. The two are
+kept apart:
+
+| | Types |
+|---|---|
+| the modports (clocking blocks) | generated from `axi_pkg` / `axi_if`, at the properties' widths |
+| items, `Memory`, sequences, randomization | fixed: ID `u32`, address `u64`, data `BigUint`, strobe `u128` |
+
+- The fixed types hold the largest widths, so the VIP's own code is
+  written once, whatever a project's widths.
+- Values are converted only where a driver or a monitor reads or writes
+  its clocking block, through a trait of `common` implemented for `u8` to
+  `u128` and `BigUint`.
+- Data is randomized at the largest width (`#[rand(width = 1024)]`) and
+  constrained to the instance's width from its configuration
+  (`data >> context.data_width == 0`), since each instance may have its
+  own.
+
+## Parts taken from tue and tvip-common
+
+| tue / tvip-common | Here |
+|---|---|
+| `tvip_delay_configuration` | `common`: `DelayConfig` (min / mid / max, the weights of zero, short and long delays, picked with the component's random generator), held in a configuration as `Knob<DelayConfig>` |
+| `tvip_memory` | `common`: `Memory`, sparse bytes with strobes, its byte width given at run time |
+| `tvip_item_waiter` | Verald's `ItemWaiter` |
+| `tvip_common_item` | not taken: tvip-axi does not use its `ipg` |
+| `tvip_clock_if`, `tvip_reset_if` | not taken: the test module holds the clock and the reset |
+| tue's base (configuration and status, reactive agent, param monitor, `tue_fifo`) | Verald's own (`InstanceContext`, `#[component(agent(reactive, ..))]`, the monitor's helpers, `Fifo`) |
+| `tue_id_manager` and the other parts for VIPs | not needed by tvip-axi; left on Verald's list |
+
+## The AXI VIP
+
+To be designed in detail at each step; the outline:
+
+- The configuration: the protocol (AXI4 / AXI4-Lite), the widths in use,
+  the ordering, outstanding responses, interleaving, the weights of the
+  responses, the delays as `Knob<DelayConfig>`, the default readies as
+  `Knob`s. tvip's constraints are taken where `#[randomize]` expresses
+  them.
+- The item, `AxiItem`: data, strobes and responses per beat in `Vec`s.
+  tvip marks the begin and end of each channel (address, write data,
+  response) with events and times; Verald's items have one begin and one
+  end, so how these are held is decided with the item.
+- The master agent: a driver running the five channels with `join`,
+  outstanding requests counted by a `Semaphore`, responses matched by ID,
+  write data allowed before its address; a monitor; a sequencer; the
+  access sequence; a proxy (`AxiMasterBfm`) for tests calling write and
+  read as tasks.
+- The slave agent: a reactive agent, answered by a default sequence over a
+  `Memory`; what tvip overrides through virtual functions
+  (`get_*_delay`, ..) becomes default methods of a trait; a driver
+  handling the ordering, the interleaving and the delays.
+- The monitors' payload store and base are one struct used by the master's
+  and the slave's (composition for tvip's inheritance).
+- Later: the RAL adapter and predictor (with Verald's register model), the
+  protocol's assertions.
+
+## Steps
+
+1. The skeleton: the repository, the documents, `common` empty, the AXI
+   interface and package with the crate generating them, and an example
+   whose test binds clocking blocks to them. Done.
+2. `common`: `DelayConfig`, `Memory`, the conversion trait, with unit tests.
+3. The AXI configuration and item.
+4. The monitor and the master agent.
+5. The slave agent and its default sequence; the example's default test
+   with a master and a slave connected.
+6. Delays, out-of-order responses, interleaving; tvip-axi's sample tests
+   (ready_delay, request_delay, response_delay, out_of_order_response,
+   read_interleave, wvalid_preceding_awvalid) as tests or specs.
+7. The assertions.

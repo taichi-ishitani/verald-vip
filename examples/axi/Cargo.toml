@@ -1,0 +1,18 @@
+[package]
+name = "axi_example_tb"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+verald = { git = "https://github.com/taichi-ishitani/verald" }
+verald-axi = { path = "../../axi" }
+# The component derives refer to `::veryl_component`; the same version as
+# Verald's.
+veryl-component = "0.2"
+
+# Standalone package.
+[workspace]

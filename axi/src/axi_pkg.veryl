@@ -1,0 +1,42 @@
+/// The types of the AXI interface's signals. The widths of the ID, the
+/// address and the data are the project's properties.
+#[export]
+package axi_pkg {
+    const ID_WIDTH     : u32 = $prop::ID_WIDTH;
+    const ADDRESS_WIDTH: u32 = $prop::ADDRESS_WIDTH;
+    const DATA_WIDTH   : u32 = $prop::DATA_WIDTH;
+    const STROBE_WIDTH : u32 = DATA_WIDTH / 8;
+
+    type axi_id           = logic<ID_WIDTH>     ;
+    type axi_address      = logic<ADDRESS_WIDTH>;
+    type axi_burst_length = logic<8>            ;
+    type axi_cache        = logic<4>            ;
+    type axi_protection   = logic<3>            ;
+    type axi_qos          = logic<4>            ;
+    type axi_data         = logic<DATA_WIDTH>   ;
+    type axi_strobe       = logic<STROBE_WIDTH> ;
+
+    enum axi_burst_size: logic<3> {
+        BURST_SIZE_1_BYTE = 3'b000,
+        BURST_SIZE_2_BYTES = 3'b001,
+        BURST_SIZE_4_BYTES = 3'b010,
+        BURST_SIZE_8_BYTES = 3'b011,
+        BURST_SIZE_16_BYTES = 3'b100,
+        BURST_SIZE_32_BYTES = 3'b101,
+        BURST_SIZE_64_BYTES = 3'b110,
+        BURST_SIZE_128_BYTES = 3'b111,
+    }
+
+    enum axi_burst_type: logic<2> {
+        FIXED = 2'b00,
+        INCREMENTING = 2'b01,
+        WRAPPING = 2'b10,
+    }
+
+    enum axi_response: logic<2> {
+        OKAY = 2'b00,
+        EXOKAY = 2'b01,
+        SLAVE_ERROR = 2'b10,
+        DECODE_ERROR = 2'b11,
+    }
+}
