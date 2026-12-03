@@ -3,7 +3,9 @@
 //!
 //! - the interface and the types of its signals, for Veryl
 //!   (`axi_if.veryl`, `axi_pkg.veryl`, marked `#[export]`), generated here
-//!   ([`axi_if`], [`axi_pkg`]) at the widths of the project's properties.
+//!   ([`axi_if`], [`axi_pkg`]) at the widths of the project's properties;
+//! - the configuration of an agent ([`Config`]);
+//! - the transaction ([`Item`]).
 
 #![allow(async_fn_in_trait)]
 
@@ -11,6 +13,15 @@
 // (`veryl.types.json`).
 veryl_component::import!(axi_pkg);
 veryl_component::import!(axi_if, use(axi_pkg = crate::axi_pkg));
+
+// The enums of the package as random variables.
+verald::random::impl_rand_enum!(axi_pkg::BurstSize, axi_pkg::BurstType, axi_pkg::Response);
+
+mod config;
+mod item;
+
+pub use config::{Config, ConfigError, Ordering, Protocol};
+pub use item::{AccessType, Item, MemoryType, burst_bytes};
 
 // The limits on the project's properties. Veryl has no check at compile
 // time, so they are checked here, on the description it writes: a project

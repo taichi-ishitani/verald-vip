@@ -3,52 +3,50 @@
 /// hands them to the testbench apart.
 #[export]
 interface axi_if {
-    import axi_pkg::*;
-
     // Write address channel
-    var awvalid: logic           ;
-    var awready: logic           ;
-    var awid   : axi_id          ;
-    var awaddr : axi_address     ;
-    var awlen  : axi_burst_length;
-    var awsize : axi_burst_size  ;
-    var awburst: axi_burst_type  ;
-    var awcache: axi_cache       ;
-    var awprot : axi_protection  ;
-    var awqos  : axi_qos         ;
+    var awvalid: logic                ;
+    var awready: logic                ;
+    var awid   : axi_pkg::id          ;
+    var awaddr : axi_pkg::address     ;
+    var awlen  : axi_pkg::burst_length;
+    var awsize : axi_pkg::burst_size  ;
+    var awburst: axi_pkg::burst_type  ;
+    var awcache: axi_pkg::cache       ;
+    var awprot : axi_pkg::protection  ;
+    var awqos  : axi_pkg::qos         ;
 
     // Write data channel
-    var wvalid: logic     ;
-    var wready: logic     ;
-    var wdata : axi_data  ;
-    var wstrb : axi_strobe;
-    var wlast : logic     ;
+    var wvalid: logic          ;
+    var wready: logic          ;
+    var wdata : axi_pkg::data  ;
+    var wstrb : axi_pkg::strobe;
+    var wlast : logic          ;
 
     // Write response channel
-    var bvalid: logic       ;
-    var bready: logic       ;
-    var bid   : axi_id      ;
-    var bresp : axi_response;
+    var bvalid: logic            ;
+    var bready: logic            ;
+    var bid   : axi_pkg::id      ;
+    var bresp : axi_pkg::response;
 
     // Read address channel
-    var arvalid: logic           ;
-    var arready: logic           ;
-    var arid   : axi_id          ;
-    var araddr : axi_address     ;
-    var arlen  : axi_burst_length;
-    var arsize : axi_burst_size  ;
-    var arburst: axi_burst_type  ;
-    var arcache: axi_cache       ;
-    var arprot : axi_protection  ;
-    var arqos  : axi_qos         ;
+    var arvalid: logic                ;
+    var arready: logic                ;
+    var arid   : axi_pkg::id          ;
+    var araddr : axi_pkg::address     ;
+    var arlen  : axi_pkg::burst_length;
+    var arsize : axi_pkg::burst_size  ;
+    var arburst: axi_pkg::burst_type  ;
+    var arcache: axi_pkg::cache       ;
+    var arprot : axi_pkg::protection  ;
+    var arqos  : axi_pkg::qos         ;
 
     // Read data channel
-    var rvalid: logic       ;
-    var rready: logic       ;
-    var rid   : axi_id      ;
-    var rdata : axi_data    ;
-    var rresp : axi_response;
-    var rlast : logic       ;
+    var rvalid: logic            ;
+    var rready: logic            ;
+    var rid   : axi_pkg::id      ;
+    var rdata : axi_pkg::data    ;
+    var rresp : axi_pkg::response;
+    var rlast : logic            ;
 
     modport master {
         awvalid: output,

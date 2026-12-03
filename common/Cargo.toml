@@ -9,7 +9,9 @@ publish = false
 # For the random numbers (`urandom_range`), drawn from the caller's seed.
 verald = { git = "https://github.com/taichi-ishitani/verald", default-features = false, features = ["random"] }
 # `Packed` and `BigUint`: the same types as the code `import!` generates.
-veryl-component = "0.2"
+# Unreleased Veryl: veryl-lang/veryl#3809 (`Enum`), as Verald depends on it
+# until merged; the examples run with `veryl +local` of the same commit.
+veryl-component = { git = "https://github.com/taichi-ishitani/veryl", branch = "feat/import-enum-variants" }
 
 # Standalone package.
 [workspace]

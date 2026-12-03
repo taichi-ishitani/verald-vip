@@ -58,8 +58,8 @@ examples/axi/    a testbench of the VIP (master and slave connected, later)
   tvip's `TVIP_AXI_MAX_*`). The widths are the project's properties
   (`$prop::ID_WIDTH`, `ADDRESS_WIDTH`, `DATA_WIDTH`), so a project taking
   the VIP in narrows them through `properties` in its `[dependencies]`.
-- `axi_pkg` defines the signals' types (`axi_id`, `axi_address`,
-  `axi_data`, `axi_strobe`, .., and the enums of the burst size, the burst
+- `axi_pkg` defines the signals' types (`id`, `address`,
+  `data`, `strobe`, .., and the enums of the burst size, the burst
   type and the response) and `axi_if` declares its signals with them; both
   are `#[export]`, and the crate generates them with `import!`.
 - The limits on the properties (ID 1 to 32 bits, address 1 to 64, data a
@@ -71,9 +71,9 @@ examples/axi/    a testbench of the VIP (master and slave connected, later)
     (`veryl.types.json`) into the VIP's crate with the overridden widths,
     and `import!` generates the modports from it.
   - The interface's members are described by their widths, not by the
-    alias they were declared with (`awid` is 32 bits, not `axi_id`); only
+    alias they were declared with (`awid` is 32 bits, not `id`); only
     enums and structs keep their names.
-  - The generated names: `axi_pkg::AxiData`, `AxiBurstSize::BurstSize1Byte`,
+  - The generated names: `axi_pkg::Data`, `BurstSize::BurstSize1Byte`,
     `axi_if::Master`, ...
 - A project takes the VIP in once. Taken in twice with different
   properties (`project = "verald_axi"` under two names), both would write
@@ -179,19 +179,11 @@ assignment does. The width is the bus's, from `axi_pkg`'s constants. Up to
 
 To be designed in detail at each step; the outline:
 
-- The configuration: the protocol (AXI4 / AXI4-Lite), the widths in use,
-  the ordering, outstanding responses, interleaving, the weights of the
-  responses, the delays as `Knob<DelayConfig>`, the default readies as
-  `Knob`s. tvip's constraints are taken where `#[randomize]` expresses
-  them.
-- The item, `AxiItem`: data, strobes and responses per beat in `Vec`s.
-  tvip marks the begin and end of each channel (address, write data,
-  response) with events and times; Verald's items have one begin and one
-  end, so how these are held is decided with the item.
+- The configuration and the item: see below.
 - The master agent: a driver running the five channels with `join`,
   outstanding requests counted by a `Semaphore`, responses matched by ID,
   write data allowed before its address; a monitor; a sequencer; the
-  access sequence; a proxy (`AxiMasterBfm`) for tests calling write and
+  access sequence; a proxy (`MasterBfm`) for tests calling write and
   read as tasks.
 - The slave agent: a reactive agent, answered by a default sequence over a
   `Memory`; what tvip overrides through virtual functions
@@ -202,13 +194,82 @@ To be designed in detail at each step; the outline:
 - Later: the RAL adapter and predictor (with Verald's register model), the
   protocol's assertions.
 
+### The configuration
+
+`Config` (`axi/src/config.rs`) holds tvip's settings:
+
+- `driver_if` and `monitor_if`, the paths the test module registered
+  the modports under (`tb.set_modport`), in place of tvip's virtual
+  interface.
+- The protocol (`Axi4`, `Axi4Lite`), the widths in use (at most the
+  project's properties), `max_burst_length`, `qos_range`, the response
+  ordering (`InOrder`, `OutOfOrder`), outstanding responses (0: no
+  limit), interleaving, the weights of the four responses.
+- The delays as `Knob<DelayConfig>`, the readies at rest as `Knob<bool>`,
+  so that a test changes them while it runs.
+
+It is not randomized, unlike tvip's: a test sets the values it wants,
+and `validate()` checks them as tvip's constraints do (the widths within
+the project's and AXI's, AXI4-Lite's limits: data 32 or 64 bits, single
+beats, no QoS, in order). The default is AXI4 at the project's widths,
+bursts up to 256 beats, out of order, every response `OKAY`, no delays,
+and the readies high at rest.
+
+### The item
+
+`Item` (`axi/src/item.rs`) is one item for the master and the slave, in
+place of tvip's item and its master's and slave's variants, randomized
+with the `Config` as its context (`#[randomize(context = Config)]`):
+
+- The request: `access_type` (`Write`, `Read`), `id`, `address`,
+  `burst_length` (beats, 1 to 256), `burst_size`, `burst_type`,
+  `memory_type`, `protection`, `qos`, the write data and strobes.
+- The response: `response` (one for a write, a beat each for a read),
+  the read data.
+- The delays a master or a slave drives it with: `start_delay` (before
+  the address, or before the response), `write_data_delay`,
+  `response_delay`, `address_ready_delay`, `write_data_ready_delay`,
+  `response_ready_delay`, a beat each where they are per beat.
+- `need_response`: whether the master's sequence waits for the response.
+
+Data, strobes, responses and the per-beat delays are `Vec`s whose
+lengths follow `access_type` and `burst_length`. The item names
+`solve_before([access_type, burst_length], [the Vecs])`, so that Verald
+fixes the two with the lengths and solves each element alone: a write or
+read of 256 beats of 1024 bits takes about 10 ms (release), against 0.6
+s or no solution in 10 s without it.
+
+tvip's begin and end events and times of each channel are not in the
+item yet: how they are held is decided with the monitor (step 4).
+
+The constraints are tvip's, one named constraint each, with Verald's
+`delay_constraint` for the delays. Two modes switch fields and
+constraints with `rand_off` / `constraint_off`:
+
+- `request_mode()`, for a master's sequence: the request and the
+  master's delays; `need_response` softly false.
+- `response_mode()`, for a slave's sequence: the response and the
+  slave's delays to the request the item holds, the data for a read
+  only; `need_response` softly true.
+
+The memory type is an enum (`MemoryType`, AXI's twelve types) carrying
+the cache bits: `encode` / `decode` by access, `Item::cache` /
+`set_cache`. The table follows the AXI specification; tvip encodes
+write-back no-allocate's `AWCACHE` as `1110`, which the specification
+gives as `0111`, and is not followed there. AXI4-Lite has no cache
+bits: its memory type is `DeviceNonBufferable` and `cache()` is 0.
+
+The enums of `axi_pkg` (`BurstSize`, `BurstType`, `Response`) are made
+random with `verald::random::impl_rand_enum!`, the Rust ones
+(`AccessType`, `MemoryType`) with `#[derive(RandEnum)]`.
+
 ## Steps
 
 1. The skeleton: the repository, the documents, `common` empty, the AXI
    interface and package with the crate generating them, and an example
    whose test binds clocking blocks to them. Done.
 2. `common`: `DelayConfig`, `Memory`, `resize`, with unit tests. Done.
-3. The AXI configuration and item.
+3. The AXI configuration and item. Done.
 4. The monitor and the master agent.
 5. The slave agent and its default sequence; the example's default test
    with a master and a slave connected.

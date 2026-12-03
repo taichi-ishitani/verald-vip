@@ -70,7 +70,7 @@
       ],
       "types": [
         {
-          "name": "axi_id",
+          "name": "id",
           "type": {
             "bits": {
               "width": 32,
@@ -79,7 +79,7 @@
           }
         },
         {
-          "name": "axi_address",
+          "name": "address",
           "type": {
             "bits": {
               "width": 64,
@@ -88,7 +88,7 @@
           }
         },
         {
-          "name": "axi_burst_length",
+          "name": "burst_length",
           "type": {
             "bits": {
               "width": 8,
@@ -97,7 +97,7 @@
           }
         },
         {
-          "name": "axi_cache",
+          "name": "cache",
           "type": {
             "bits": {
               "width": 4,
@@ -106,7 +106,7 @@
           }
         },
         {
-          "name": "axi_protection",
+          "name": "protection",
           "type": {
             "bits": {
               "width": 3,
@@ -115,7 +115,7 @@
           }
         },
         {
-          "name": "axi_qos",
+          "name": "qos",
           "type": {
             "bits": {
               "width": 4,
@@ -124,7 +124,7 @@
           }
         },
         {
-          "name": "axi_data",
+          "name": "data",
           "type": {
             "bits": {
               "width": 1024,
@@ -133,7 +133,7 @@
           }
         },
         {
-          "name": "axi_strobe",
+          "name": "strobe",
           "type": {
             "bits": {
               "width": 128,
@@ -144,7 +144,7 @@
       ],
       "enums": [
         {
-          "name": "axi_burst_size",
+          "name": "burst_size",
           "width": 3,
           "variants": [
             {
@@ -182,7 +182,7 @@
           ]
         },
         {
-          "name": "axi_burst_type",
+          "name": "burst_type",
           "width": 2,
           "variants": [
             {
@@ -200,7 +200,7 @@
           ]
         },
         {
-          "name": "axi_response",
+          "name": "response",
           "width": 2,
           "variants": [
             {
@@ -287,7 +287,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_size"
+                  "name": "burst_size"
                 }
               }
             },
@@ -297,7 +297,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_type"
+                  "name": "burst_type"
                 }
               }
             },
@@ -417,7 +417,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_response"
+                  "name": "response"
                 }
               }
             },
@@ -477,7 +477,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_size"
+                  "name": "burst_size"
                 }
               }
             },
@@ -487,7 +487,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_type"
+                  "name": "burst_type"
                 }
               }
             },
@@ -567,7 +567,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_response"
+                  "name": "response"
                 }
               }
             },
@@ -642,7 +642,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_size"
+                  "name": "burst_size"
                 }
               }
             },
@@ -652,7 +652,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_type"
+                  "name": "burst_type"
                 }
               }
             },
@@ -772,7 +772,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_response"
+                  "name": "response"
                 }
               }
             },
@@ -832,7 +832,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_size"
+                  "name": "burst_size"
                 }
               }
             },
@@ -842,7 +842,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_type"
+                  "name": "burst_type"
                 }
               }
             },
@@ -922,7 +922,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_response"
+                  "name": "response"
                 }
               }
             },
@@ -997,7 +997,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_size"
+                  "name": "burst_size"
                 }
               }
             },
@@ -1007,7 +1007,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_type"
+                  "name": "burst_type"
                 }
               }
             },
@@ -1127,7 +1127,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_response"
+                  "name": "response"
                 }
               }
             },
@@ -1187,7 +1187,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_size"
+                  "name": "burst_size"
                 }
               }
             },
@@ -1197,7 +1197,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_burst_type"
+                  "name": "burst_type"
                 }
               }
             },
@@ -1277,7 +1277,7 @@
               "type": {
                 "user": {
                   "package": "axi_pkg",
-                  "name": "axi_response"
+                  "name": "response"
                 }
               }
             },
