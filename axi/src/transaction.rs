@@ -3,7 +3,7 @@
 
 use veryl_component::num_bigint::BigUint;
 
-use verald::prelude::{RandEnum, constraint_fn, constraints, randomize};
+use verald::prelude::{ItemEvent, RandEnum, constraint_fn, constraints, randomize, sequence_item};
 use verald::random::{ConstraintName, FieldName};
 use verald_vip_common::delay_constraint;
 
@@ -74,6 +74,57 @@ impl MemoryType {
     }
 }
 
+/// The events of an item's channels, each holding its time:
+/// `item.event(EventKind::ResponseEnd).wait_on().await`. The item's
+/// `Transfer::Begin` is at the first channel's begin (the address's, or a
+/// write's data before it), its `Transfer::End` at the response's end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ItemEvent)]
+pub enum EventKind {
+    AddressBegin,
+    AddressEnd,
+    WriteDataBegin,
+    WriteDataEnd,
+    ResponseBegin,
+    ResponseEnd,
+}
+
+pub(crate) fn begin_address(item: &TransactionHandle) {
+    if !item.began() {
+        item.mark_begin();
+    }
+    item.trigger(EventKind::AddressBegin);
+}
+
+pub(crate) fn end_address(item: &TransactionHandle) {
+    item.trigger(EventKind::AddressEnd);
+}
+
+pub(crate) fn begin_write_data(item: &TransactionHandle) {
+    if !item.began() {
+        item.mark_begin();
+    }
+    item.trigger(EventKind::WriteDataBegin);
+}
+
+pub(crate) fn end_write_data(item: &TransactionHandle) {
+    item.trigger(EventKind::WriteDataEnd);
+}
+
+pub(crate) fn begin_response(item: &TransactionHandle) {
+    item.trigger(EventKind::ResponseBegin);
+}
+
+pub(crate) fn end_response(item: &TransactionHandle) {
+    item.trigger(EventKind::ResponseEnd);
+    item.mark_end();
+}
+
+/// Whether the request has ended: its address, and a write's data.
+pub fn request_ended(item: &TransactionHandle) -> bool {
+    item.is_on(EventKind::AddressEnd)
+        && (item.borrow().is_read() || item.is_on(EventKind::WriteDataEnd))
+}
+
 /// The bytes of a beat of a burst size.
 pub fn burst_bytes(size: BurstSize) -> usize {
     1 << (size as u8)
@@ -95,11 +146,12 @@ fn within_4kb(address: u64, burst_length: u16, burst_size: u8) -> bool {
 /// ([`request_mode`]), a slave's the response to a request
 /// ([`response_mode`]).
 ///
-/// [`request_mode`]: Item::request_mode
-/// [`response_mode`]: Item::response_mode
+/// [`request_mode`]: Transaction::request_mode
+/// [`response_mode`]: Transaction::response_mode
 #[randomize(context = Config)]
+#[sequence_item]
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Item {
+pub struct Transaction {
     #[rand]
     pub access_type: AccessType,
     #[rand]
@@ -135,7 +187,7 @@ pub struct Item {
     /// Cycles before each write data beat.
     #[rand]
     pub write_data_delay: Vec<u32>,
-    /// Cycles before each response beat after the first.
+    /// Cycles before each response beat.
     #[rand]
     pub response_delay: Vec<u32>,
     /// Cycles before the slave's address ready.
@@ -153,7 +205,7 @@ pub struct Item {
 }
 
 #[constraints]
-impl Item {
+impl Transaction {
     /// The access and the length first: the arrays are then solved with
     /// them as constants, each element alone where its constraints allow.
     fn solve_order() {
@@ -334,50 +386,50 @@ impl Item {
 
 /// The fields of the request, and of the response.
 const REQUEST_FIELDS: [FieldName; 12] = [
-    Item::ACCESS_TYPE,
-    Item::ID,
-    Item::ADDRESS,
-    Item::BURST_LENGTH,
-    Item::BURST_SIZE,
-    Item::BURST_TYPE,
-    Item::MEMORY_TYPE,
-    Item::PROTECTION,
-    Item::QOS,
-    Item::STROBE,
-    Item::WRITE_DATA_DELAY,
-    Item::RESPONSE_READY_DELAY,
+    Transaction::ACCESS_TYPE,
+    Transaction::ID,
+    Transaction::ADDRESS,
+    Transaction::BURST_LENGTH,
+    Transaction::BURST_SIZE,
+    Transaction::BURST_TYPE,
+    Transaction::MEMORY_TYPE,
+    Transaction::PROTECTION,
+    Transaction::QOS,
+    Transaction::STROBE,
+    Transaction::WRITE_DATA_DELAY,
+    Transaction::RESPONSE_READY_DELAY,
 ];
 const RESPONSE_FIELDS: [FieldName; 4] = [
-    Item::RESPONSE,
-    Item::RESPONSE_DELAY,
-    Item::ADDRESS_READY_DELAY,
-    Item::WRITE_DATA_READY_DELAY,
+    Transaction::RESPONSE,
+    Transaction::RESPONSE_DELAY,
+    Transaction::ADDRESS_READY_DELAY,
+    Transaction::WRITE_DATA_READY_DELAY,
 ];
 const REQUEST_CONSTRAINTS: [ConstraintName; 13] = [
-    Item::VALID_ID,
-    Item::VALID_ADDRESS,
-    Item::VALID_BURST_LENGTH,
-    Item::VALID_BURST_SIZE,
-    Item::BOUNDARY_4KB,
-    Item::VALID_MEMORY_TYPE,
-    Item::VALID_PROTECTION,
-    Item::VALID_QOS,
-    Item::VALID_WRITE_DATA,
-    Item::VALID_STROBE,
-    Item::ADDRESS_START_DELAY,
-    Item::WRITE_DATA_DELAYS,
-    Item::RESPONSE_READY_DELAYS,
+    Transaction::VALID_ID,
+    Transaction::VALID_ADDRESS,
+    Transaction::VALID_BURST_LENGTH,
+    Transaction::VALID_BURST_SIZE,
+    Transaction::BOUNDARY_4KB,
+    Transaction::VALID_MEMORY_TYPE,
+    Transaction::VALID_PROTECTION,
+    Transaction::VALID_QOS,
+    Transaction::VALID_WRITE_DATA,
+    Transaction::VALID_STROBE,
+    Transaction::ADDRESS_START_DELAY,
+    Transaction::WRITE_DATA_DELAYS,
+    Transaction::RESPONSE_READY_DELAYS,
 ];
 const RESPONSE_CONSTRAINTS: [ConstraintName; 6] = [
-    Item::VALID_READ_DATA,
-    Item::VALID_RESPONSE,
-    Item::ADDRESS_READY_DELAYS,
-    Item::WRITE_DATA_READY_DELAYS,
-    Item::RESPONSE_START_DELAY,
-    Item::RESPONSE_DELAYS,
+    Transaction::VALID_READ_DATA,
+    Transaction::VALID_RESPONSE,
+    Transaction::ADDRESS_READY_DELAYS,
+    Transaction::WRITE_DATA_READY_DELAYS,
+    Transaction::RESPONSE_START_DELAY,
+    Transaction::RESPONSE_DELAYS,
 ];
 
-impl Item {
+impl Transaction {
     /// For a master's sequence: the request is randomized, and the
     /// response's fields are left as they are (tvip's master item).
     pub fn request_mode(&mut self) -> &mut Self {
@@ -391,8 +443,8 @@ impl Item {
         for c in RESPONSE_CONSTRAINTS {
             self.constraint_off(c);
         }
-        self.constraint_on(Item::REQUEST_NEED_RESPONSE);
-        self.constraint_off(Item::RESPONSE_NEED_RESPONSE);
+        self.constraint_on(Transaction::REQUEST_NEED_RESPONSE);
+        self.constraint_off(Transaction::RESPONSE_NEED_RESPONSE);
         self
     }
 
@@ -406,11 +458,11 @@ impl Item {
         }
         let read = self.is_read();
         if read {
-            self.rand_on(Item::DATA);
-            self.constraint_on(Item::VALID_READ_DATA);
+            self.rand_on(Transaction::DATA);
+            self.constraint_on(Transaction::VALID_READ_DATA);
         } else {
-            self.rand_off(Item::DATA);
-            self.constraint_off(Item::VALID_READ_DATA);
+            self.rand_off(Transaction::DATA);
+            self.constraint_off(Transaction::VALID_READ_DATA);
         }
         for c in REQUEST_CONSTRAINTS {
             self.constraint_off(c);
@@ -418,8 +470,8 @@ impl Item {
         for c in &RESPONSE_CONSTRAINTS[1..] {
             self.constraint_on(*c);
         }
-        self.constraint_off(Item::REQUEST_NEED_RESPONSE);
-        self.constraint_on(Item::RESPONSE_NEED_RESPONSE);
+        self.constraint_off(Transaction::REQUEST_NEED_RESPONSE);
+        self.constraint_on(Transaction::RESPONSE_NEED_RESPONSE);
         self
     }
 

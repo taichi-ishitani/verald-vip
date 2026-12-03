@@ -2,10 +2,12 @@
 
 use std::fmt;
 
-use verald::prelude::Knob;
-use verald_vip_common::DelayConfig;
+use verald::prelude::{AgentConfig, DefaultSequence, InstanceContext, Knob};
+use verald_vip_common::{DelayConfig, Memory};
 
 use crate::axi_pkg;
+use crate::slave_agent::SlaveSequencer;
+use crate::slave_sequence::SlaveDefaultSequence;
 
 /// The protocol: AXI4, or AXI4-Lite (single beats, no ID, no QoS).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -31,8 +33,12 @@ pub enum Ordering {
 /// [`validate`]: Config::validate
 #[derive(Clone)]
 pub struct Config {
+    /// Whether the agent drives the bus (a driver and a sequencer), or
+    /// only watches it (a monitor).
+    pub active: bool,
     /// The path the test module registered the driver's modport under
-    /// (`tb.set_modport`): the master's, or the slave's.
+    /// (`tb.set_modport`): the master's, or the slave's. Its clock and reset
+    /// (`<path>.aclk`, `<path>.areset`) are the bus's.
     pub driver_if: &'static str,
     /// The path of the monitor's modport.
     pub monitor_if: &'static str,
@@ -71,14 +77,19 @@ pub struct Config {
     pub arready_delay: Knob<DelayConfig>,
     pub default_rready: Knob<bool>,
     pub rready_delay: Knob<DelayConfig>,
+    /// The sequence a slave's sequencer runs in the background: by
+    /// default [`SlaveDefaultSequence`], which answers every request.
+    pub default_sequence: DefaultSequence<SlaveSequencer>,
 }
 
-/// AXI4 at the project's widths, bursts up to 256 beats, out-of-order
-/// responses without limit or interleaving, every response `OKAY`, no
-/// delays and the readies high at rest.
+/// An active agent, AXI4 at the project's widths, bursts up to 256 beats,
+/// out-of-order responses without limit or interleaving, every response
+/// `OKAY`, no delays, the readies high at rest, and a slave answering by
+/// [`SlaveDefaultSequence`].
 impl Default for Config {
     fn default() -> Self {
         Config {
+            active: true,
             driver_if: "",
             monitor_if: "",
             protocol: Protocol::Axi4,
@@ -110,9 +121,30 @@ impl Default for Config {
             arready_delay: Knob::default(),
             default_rready: Knob::new(true),
             rready_delay: Knob::default(),
+            default_sequence: DefaultSequence::new(SlaveDefaultSequence::new),
         }
     }
 }
+
+impl AgentConfig for Config {
+    fn active(&self) -> bool {
+        self.active
+    }
+}
+
+/// What an agent keeps while it runs, as tvip's `tvip_axi_status`: the
+/// slave's memory.
+#[derive(Debug, Default)]
+pub struct Status {
+    /// What the writes a slave answered wrote, and its reads read: made at
+    /// the slave agent's build, at the configuration's data width, unless
+    /// the test set one first.
+    pub memory: Option<Memory>,
+}
+
+/// The context the agent's parts share: the configuration and the status,
+/// as an instance's (`Context::from(config)`).
+pub type Context = InstanceContext<Config, Status>;
 
 /// A setting out of its range, as [`Config::validate`] reports it.
 #[derive(Clone, Debug, PartialEq, Eq)]

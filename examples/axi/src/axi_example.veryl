@@ -1,7 +1,7 @@
 /// Runs a test of the AXI VIP's example testbench. The test is given at run
 /// time, as a runtime argument:
 ///
-///     veryl +latest test --runtime-arg=VERALD_TESTNAME=SmokeTest
+///     veryl +latest test --runtime-arg=VERALD_TESTNAME=WriteReadTest
 #[test(axi_test)]
 module axi_test {
     inst clk: $tb::clock_gen;
@@ -9,12 +9,14 @@ module axi_test {
     inst axi: verald_axi::axi_if;
     inst tb : $comp::verald_axi_example;
 
+    assign axi.aclk   = clk;
+    assign axi.areset = rst;
+
     initial {
-        tb.set_clock("clk", clk);
-        tb.set_reset("rst", rst);
         tb.set_modport("axi_master", axi.master);
+        tb.set_modport("axi_slave", axi.slave);
         tb.set_modport("axi_monitor", axi.monitor);
-        tb.start("SmokeTest");
+        tb.start("WriteReadTest");
         clk.start();
         rst.assert(clk);
     }

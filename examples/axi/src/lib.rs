@@ -1,43 +1,29 @@
-//! The AXI VIP's example testbench. For now a smoke test: it binds clocking
-//! blocks to the interface's master and monitor modports and runs a few
-//! cycles after the reset.
+//! The AXI VIP's example testbench: a master agent and a slave agent on one
+//! bus, the master writing and reading back through the slave's memory.
 
 #![allow(async_fn_in_trait)]
 
 use verald::prelude::*;
-use verald_axi::axi_if;
+use verald::random::urandom;
+use verald_axi::{
+    Config, Context, MasterAgent, MasterBfm, MasterSequence, MasterSequencer, SlaveAgent, axi_pkg,
+};
+use veryl_component::num_bigint::BigUint;
 
-#[clocking]
-pub struct MasterCb {
-    #[clock]
-    clk: Clock,
-    #[modport(init(
-        awvalid = false,
-        wvalid = false,
-        bready = false,
-        arvalid = false,
-        rready = false
-    ))]
-    axi: axi_if::Master,
-}
-
-#[clocking]
-pub struct MonitorCb {
-    #[clock]
-    clk: Clock,
-    #[modport]
-    axi: axi_if::Monitor,
+/// Writes bursts of random data and reads each back, checking the data and
+/// the responses.
+#[component(test)]
+pub struct WriteReadTest {
+    #[allow(dead_code)]
+    master: Instance<MasterAgent>,
+    sequencer: SequencerHandle<MasterSequencer>,
+    /// Answers on its own, by its default sequence.
+    #[allow(dead_code)]
+    slave: Instance<SlaveAgent>,
 }
 
 #[component(test)]
-pub struct SmokeTest {
-    master: MasterCb,
-    monitor: MonitorCb,
-    rst: Reset,
-}
-
-#[component(test)]
-impl Component for SmokeTest {
+impl Component for WriteReadTest {
     type Context = ();
 
     fn setup(_setup_context: &mut SetupContext) -> Result<(), TestError> {
@@ -45,33 +31,52 @@ impl Component for SmokeTest {
     }
 
     fn build(scope: &Scope, (): ()) -> Result<Self, TestError> {
-        Ok(SmokeTest {
-            master: scope.clocking_with(MasterCbPaths {
-                axi: Some("axi_master"),
-                ..Default::default()
-            })?,
-            monitor: scope.clocking_with(MonitorCbPaths {
-                axi: Some("axi_monitor"),
-                ..Default::default()
-            })?,
-            rst: scope.reset("rst")?,
+        let config = |driver_if| Config {
+            driver_if,
+            monitor_if: "axi_monitor",
+            ..Default::default()
+        };
+        let master: Instance<MasterAgent> =
+            scope.create_instance("master", Context::from(config("axi_master")))?;
+        Ok(WriteReadTest {
+            sequencer: master.sequencer_handle(),
+            master,
+            slave: scope.create_instance("slave", Context::from(config("axi_slave")))?,
         })
     }
 
     async fn run(&mut self, run_context: &mut RunContext) -> Result<(), TestError> {
-        self.rst.asserted().await;
-        self.master.init();
-        self.rst.released().await;
-        for _ in 0..10 {
-            tick!(self.monitor);
-            if self.monitor.axi.awvalid || self.monitor.axi.arvalid {
-                run_context.error("a request while the master is idle");
+        let mut bfm = MasterBfm::new(&self.sequencer);
+        for i in 0..8u64 {
+            let beats = 1 + (urandom() % 8) as usize;
+            let address = i * 0x100;
+            let data: Vec<BigUint> = (0..beats).map(|_| random_data()).collect();
+            let write = bfm.write(address, &data).await?;
+            if write.response != [axi_pkg::Response::Okay] {
+                run_context.error(format!("write {address:#x}: {:?}", write.response));
+            }
+            let read = bfm.read(address, beats).await?;
+            if read.response.iter().any(|&r| r != axi_pkg::Response::Okay) {
+                run_context.error(format!("read {address:#x}: {:?}", read.response));
+            }
+            if read.data != data {
+                run_context.error(format!(
+                    "read {address:#x}: {:x?}, written {:x?}",
+                    read.data, data
+                ));
             }
         }
         Ok(())
     }
 }
 
-register_test!(SmokeTest);
+/// A beat of random data, as wide as the bus.
+fn random_data() -> BigUint {
+    let words = axi_pkg::DATA_WIDTH.div_ceil(32);
+    let digits: Vec<u32> = (0..words).map(|_| urandom()).collect();
+    BigUint::from_slice(&digits) & ((BigUint::from(1u8) << axi_pkg::DATA_WIDTH) - 1u8)
+}
+
+register_test!(WriteReadTest);
 
 verald::export!("verald_axi_example", testbench = Methodology);

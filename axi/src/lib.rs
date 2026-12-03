@@ -5,7 +5,12 @@
 //!   (`axi_if.veryl`, `axi_pkg.veryl`, marked `#[export]`), generated here
 //!   ([`axi_if`], [`axi_pkg`]) at the widths of the project's properties;
 //! - the configuration of an agent ([`Config`]);
-//! - the transaction ([`Item`]).
+//! - the transaction ([`Transaction`]), shared as a [`TransactionHandle`];
+//! - the monitor ([`Monitor`]) and the master agent ([`MasterAgent`]), with
+//!   the master's sequences ([`MasterSequence`], [`MasterBfm`]);
+//! - the slave agent ([`SlaveAgent`]), with the slave's sequences
+//!   ([`SlaveSequence`], [`SlaveDefaultSequence`]) and its memory
+//!   ([`Status`]).
 
 #![allow(async_fn_in_trait)]
 
@@ -17,11 +22,25 @@ veryl_component::import!(axi_if, use(axi_pkg = crate::axi_pkg));
 // The enums of the package as random variables.
 verald::random::impl_rand_enum!(axi_pkg::BurstSize, axi_pkg::BurstType, axi_pkg::Response);
 
+mod channel;
 mod config;
-mod item;
+mod master_agent;
+mod master_sequence;
+mod monitor;
+mod payload;
+mod slave_agent;
+mod slave_sequence;
+mod transaction;
 
-pub use config::{Config, ConfigError, Ordering, Protocol};
-pub use item::{AccessType, Item, MemoryType, burst_bytes};
+pub use config::{Config, ConfigError, Context, Ordering, Protocol, Status};
+pub use master_agent::{MasterAgent, MasterDriver, MasterSequencer};
+pub use master_sequence::{MasterBfm, MasterSeqBase, MasterSequence};
+pub use monitor::Monitor;
+pub use slave_agent::{SlaveAgent, SlaveDriver, SlaveSequencer};
+pub use slave_sequence::{SlaveDefaultSequence, SlaveSeqBase, SlaveSequence};
+pub use transaction::{
+    AccessType, EventKind, MemoryType, Transaction, TransactionHandle, burst_bytes, request_ended,
+};
 
 // The limits on the project's properties. Veryl has no check at compile
 // time, so they are checked here, on the description it writes: a project

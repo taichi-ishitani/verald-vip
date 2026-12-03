@@ -229,8 +229,1293 @@
     "axi_if": {
       "modports": [
         {
+          "name": "master_aw",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "awvalid",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awready",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awid",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awaddr",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 64,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awlen",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 8,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awsize",
+              "direction": "output",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_size"
+                }
+              }
+            },
+            {
+              "name": "awburst",
+              "direction": "output",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_type"
+                }
+              }
+            },
+            {
+              "name": "awcache",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awprot",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 3,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awqos",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "slave_aw",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "awvalid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awready",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awaddr",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 64,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awlen",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 8,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awsize",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_size"
+                }
+              }
+            },
+            {
+              "name": "awburst",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_type"
+                }
+              }
+            },
+            {
+              "name": "awcache",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awprot",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 3,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awqos",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "monitor_aw",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "awvalid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awready",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awaddr",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 64,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awlen",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 8,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awsize",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_size"
+                }
+              }
+            },
+            {
+              "name": "awburst",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_type"
+                }
+              }
+            },
+            {
+              "name": "awcache",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awprot",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 3,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "awqos",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "master_w",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "wvalid",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wready",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wdata",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1024,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wstrb",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 128,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wlast",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "slave_w",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "wvalid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wready",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wdata",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1024,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wstrb",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 128,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wlast",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "monitor_w",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "wvalid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wready",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wdata",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1024,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wstrb",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 128,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "wlast",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "master_b",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "bvalid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "bready",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "bid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "bresp",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "response"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "slave_b",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "bvalid",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "bready",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "bid",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "bresp",
+              "direction": "output",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "response"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "monitor_b",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "bvalid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "bready",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "bid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "bresp",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "response"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "master_ar",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "arvalid",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arready",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arid",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "araddr",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 64,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arlen",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 8,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arsize",
+              "direction": "output",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_size"
+                }
+              }
+            },
+            {
+              "name": "arburst",
+              "direction": "output",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_type"
+                }
+              }
+            },
+            {
+              "name": "arcache",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arprot",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 3,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arqos",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "slave_ar",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "arvalid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arready",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "araddr",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 64,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arlen",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 8,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arsize",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_size"
+                }
+              }
+            },
+            {
+              "name": "arburst",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_type"
+                }
+              }
+            },
+            {
+              "name": "arcache",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arprot",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 3,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arqos",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "monitor_ar",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "arvalid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arready",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "araddr",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 64,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arlen",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 8,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arsize",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_size"
+                }
+              }
+            },
+            {
+              "name": "arburst",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "burst_type"
+                }
+              }
+            },
+            {
+              "name": "arcache",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arprot",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 3,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "arqos",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 4,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "master_r",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "rvalid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rready",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rdata",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1024,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rresp",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "response"
+                }
+              }
+            },
+            {
+              "name": "rlast",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "slave_r",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "rvalid",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rready",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rid",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rdata",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1024,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rresp",
+              "direction": "output",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "response"
+                }
+              }
+            },
+            {
+              "name": "rlast",
+              "direction": "output",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "monitor_r",
+          "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
+              "name": "rvalid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rready",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rid",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 32,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rdata",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1024,
+                  "signed": false
+                }
+              }
+            },
+            {
+              "name": "rresp",
+              "direction": "input",
+              "type": {
+                "user": {
+                  "package": "axi_pkg",
+                  "name": "response"
+                }
+              }
+            },
+            {
+              "name": "rlast",
+              "direction": "input",
+              "type": {
+                "bits": {
+                  "width": 1,
+                  "signed": false
+                }
+              }
+            }
+          ]
+        },
+        {
           "name": "master",
           "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
             {
               "name": "awvalid",
               "direction": "output",
@@ -587,6 +1872,16 @@
           "name": "slave",
           "members": [
             {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
+            {
               "name": "awvalid",
               "direction": "input",
               "type": {
@@ -941,6 +2236,16 @@
         {
           "name": "monitor",
           "members": [
+            {
+              "name": "aclk",
+              "direction": "input",
+              "type": "clock"
+            },
+            {
+              "name": "areset",
+              "direction": "input",
+              "type": "reset"
+            },
             {
               "name": "awvalid",
               "direction": "input",

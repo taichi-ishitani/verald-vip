@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use verald::prelude::randomize_with;
 use verald::random::set_seed;
 use verald_axi::axi_pkg::{BurstSize, Response};
-use verald_axi::{AccessType, Config, Item, MemoryType, Ordering, Protocol, burst_bytes};
+use verald_axi::{AccessType, Config, MemoryType, Ordering, Protocol, Transaction, burst_bytes};
 use verald_vip_common::DelayConfig;
 use veryl_component::num_bigint::BigUint;
 
@@ -71,7 +71,7 @@ fn settings_out_of_range_are_reported() {
 fn a_request_follows_the_configuration() {
     set_seed(1);
     let c = config();
-    let mut item = Item::default();
+    let mut item = Transaction::default();
     item.request_mode();
     let (mut kinds, mut sizes) = (HashSet::new(), HashSet::new());
     for _ in 0..200 {
@@ -113,7 +113,7 @@ fn a_request_takes_inline_constraints_and_delays() {
     c.request_start_delay.set(DelayConfig::new(3, 3));
     c.write_data_delay.set(DelayConfig::new(1, 4));
     c.bready_delay.set(DelayConfig::new(7, 7));
-    let mut item = Item::default();
+    let mut item = Transaction::default();
     item.request_mode();
     randomize_with!(item, &c, {
         access_type == AccessType::Write;
@@ -140,7 +140,7 @@ fn axi4_lite_requests() {
         response_ordering: Ordering::InOrder,
         ..config()
     };
-    let mut item = Item::default();
+    let mut item = Transaction::default();
     item.request_mode();
     for _ in 0..50 {
         item.randomize(&c).unwrap();
@@ -160,7 +160,7 @@ fn a_response_keeps_the_request() {
         ..config()
     };
     c.response_delay.set(DelayConfig::new(2, 2));
-    let mut item = Item::default();
+    let mut item = Transaction::default();
     item.request_mode();
     randomize_with!(item, &c, {
         access_type == AccessType::Read;
@@ -227,9 +227,9 @@ fn memory_types_and_caches() {
         protocol: Protocol::Axi4Lite,
         ..config()
     };
-    let item = Item {
+    let item = Transaction {
         memory_type: MemoryType::DeviceBufferable,
-        ..Item::default()
+        ..Transaction::default()
     };
     assert_eq!(item.cache(&config()), 0b0001);
     assert_eq!(item.cache(&lite), 0);

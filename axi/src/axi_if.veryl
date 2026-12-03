@@ -1,8 +1,12 @@
 /// The AXI4 interface, at the widths of the project's properties (see
-/// `axi_pkg`). The clock and the reset are not part of it: the test module
-/// hands them to the testbench apart.
+/// `axi_pkg`), with its clock and reset, which the test module connects.
 #[export]
 interface axi_if {
+    // The clock and the reset of the bus (ACLK, ARESETn). The reset takes
+    // the project's reset type, active low and asynchronous by default.
+    var aclk  : clock;
+    var areset: reset;
+
     // Write address channel
     var awvalid: logic                ;
     var awready: logic                ;
@@ -48,7 +52,14 @@ interface axi_if {
     var rresp : axi_pkg::response;
     var rlast : logic            ;
 
-    modport master {
+    // A channel's modports, for a testbench running each channel on its
+    // own clocking block. A clocking block of one binds to the whole
+    // modport the test module registers, which holds the same members.
+
+    // The write address channel
+    modport master_aw {
+        aclk   : input ,
+        areset : input ,
         awvalid: output,
         awready: input ,
         awid   : output,
@@ -59,15 +70,85 @@ interface axi_if {
         awcache: output,
         awprot : output,
         awqos  : output,
-        wvalid : output,
-        wready : input ,
-        wdata  : output,
-        wstrb  : output,
-        wlast  : output,
-        bvalid : input ,
-        bready : output,
-        bid    : input ,
-        bresp  : input ,
+    }
+
+    modport slave_aw {
+        aclk  : input,
+        areset: input,
+        ..converse(master_aw)
+    }
+
+    modport monitor_aw {
+        aclk   : input,
+        areset : input,
+        awvalid: input,
+        awready: input,
+        awid   : input,
+        awaddr : input,
+        awlen  : input,
+        awsize : input,
+        awburst: input,
+        awcache: input,
+        awprot : input,
+        awqos  : input,
+    }
+
+    // The write data channel
+    modport master_w {
+        aclk  : input ,
+        areset: input ,
+        wvalid: output,
+        wready: input ,
+        wdata : output,
+        wstrb : output,
+        wlast : output,
+    }
+
+    modport slave_w {
+        aclk  : input,
+        areset: input,
+        ..converse(master_w)
+    }
+
+    modport monitor_w {
+        aclk  : input,
+        areset: input,
+        wvalid: input,
+        wready: input,
+        wdata : input,
+        wstrb : input,
+        wlast : input,
+    }
+
+    // The write response channel
+    modport master_b {
+        aclk  : input ,
+        areset: input ,
+        bvalid: input ,
+        bready: output,
+        bid   : input ,
+        bresp : input ,
+    }
+
+    modport slave_b {
+        aclk  : input,
+        areset: input,
+        ..converse(master_b)
+    }
+
+    modport monitor_b {
+        aclk  : input,
+        areset: input,
+        bvalid: input,
+        bready: input,
+        bid   : input,
+        bresp : input,
+    }
+
+    // The read address channel
+    modport master_ar {
+        aclk   : input ,
+        areset : input ,
         arvalid: output,
         arready: input ,
         arid   : output,
@@ -78,16 +159,65 @@ interface axi_if {
         arcache: output,
         arprot : output,
         arqos  : output,
-        rvalid : input ,
-        rready : output,
-        rid    : input ,
-        rdata  : input ,
-        rresp  : input ,
-        rlast  : input ,
+    }
+
+    modport slave_ar {
+        aclk  : input,
+        areset: input,
+        ..converse(master_ar)
+    }
+
+    modport monitor_ar {
+        aclk   : input,
+        areset : input,
+        arvalid: input,
+        arready: input,
+        arid   : input,
+        araddr : input,
+        arlen  : input,
+        arsize : input,
+        arburst: input,
+        arcache: input,
+        arprot : input,
+        arqos  : input,
+    }
+
+    // The read data channel
+    modport master_r {
+        aclk  : input ,
+        areset: input ,
+        rvalid: input ,
+        rready: output,
+        rid   : input ,
+        rdata : input ,
+        rresp : input ,
+        rlast : input ,
+    }
+
+    modport slave_r {
+        aclk  : input,
+        areset: input,
+        ..converse(master_r)
+    }
+
+    modport monitor_r {
+        aclk  : input,
+        areset: input,
+        rvalid: input,
+        rready: input,
+        rid   : input,
+        rdata : input,
+        rresp : input,
+        rlast : input,
+    }
+
+    // The whole bus
+    modport master {
+        ..same(master_aw, master_w, master_b, master_ar, master_r)
     }
 
     modport slave {
-        ..converse(master)
+        ..same(slave_aw, slave_w, slave_b, slave_ar, slave_r)
     }
 
     modport monitor {
