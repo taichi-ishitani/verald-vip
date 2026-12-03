@@ -5,13 +5,15 @@ decisions made so far and the reasons behind them. The first VIP is AXI4,
 ported from tvip-axi; the parts it needs from tue and tvip-common come with
 it.
 
-Status: the skeleton (step 1 below). The AXI interface and its types are
-defined and exported; an example testbench binds clocking blocks to them.
+Status: steps 1 and 2 below. The AXI interface and its types are defined
+and exported, an example testbench binds clocking blocks to them, and
+`common` has its parts.
 
 - [Layout](#layout)
 - [Dependencies](#dependencies)
 - [The AXI interface and its widths](#the-axi-interface-and-its-widths)
 - [Parts taken from tue and tvip-common](#parts-taken-from-tue-and-tvip-common)
+- [The common parts](#the-common-parts)
 - [The AXI VIP](#the-axi-vip)
 - [Steps](#steps)
 
@@ -93,8 +95,8 @@ kept apart:
 - The fixed types hold the largest widths, so the VIP's own code is
   written once, whatever a project's widths.
 - Values are converted only where a driver or a monitor reads or writes
-  its clocking block, through a trait of `common` implemented for `u8` to
-  `u128` and `BigUint`.
+  its clocking block, with `common`'s `resize` (see
+  [Converting values](#converting-values)).
 - Data is randomized at the largest width (`#[rand(width = 1024)]`) and
   constrained to the instance's width from its configuration
   (`data >> context.data_width == 0`), since each instance may have its
@@ -111,6 +113,67 @@ kept apart:
 | `tvip_clock_if`, `tvip_reset_if` | not taken: the test module holds the clock and the reset |
 | tue's base (configuration and status, reactive agent, param monitor, `tue_fifo`) | Verald's own (`InstanceContext`, `#[component(agent(reactive, ..))]`, the monitor's helpers, `Fifo`) |
 | `tue_id_manager` and the other parts for VIPs | not needed by tvip-axi; left on Verald's list |
+
+## The common parts
+
+### Delays
+
+`DelayConfig` is tvip's `tvip_delay_configuration` with the drawing its
+`tvip_delay_constraint` does: a delay is zero (when `min` is 0), short
+(`max(min, 1)..=mid[0]`) or long (`mid[1]..=max`), each part chosen by its
+weight and a value within it uniformly; one with `max <= min` is `min`.
+
+- tvip's `-1` for "the default" is not taken: `new(min, max)` fills the
+  middle (`min + (max - min) / 2`, at least 1 when `min` is 0) and weighs
+  every part 1, and `with_mid` / `with_weights` change them. Values out of
+  order panic there, when the configuration is made. `Default` is a delay
+  of 0, always.
+- It is not randomized itself (tvip's configuration is `rand`): a test sets
+  the values it wants.
+- An item's delays are rand fields constrained by `delay_constraint`, a
+  `#[constraint_fn]` returning nothing (its `dist!`s go into the caller's
+  constraint) that takes the configuration as a `#[constant]` parameter:
+  `delay_constraint(start_delay, context.start_delay);`. A test adds its
+  own constraints to them with `randomize_with!`, as with tvip's inline
+  constraints.
+- `pick` is for the delays a driver draws itself (a ready's delay, which
+  no item carries): it solves `delay_constraint` with `std_randomize!`,
+  so the drawing has one definition. Verald solves a variable bound
+  alone by constants without SAT, so a pick takes 2–4 µs (release); it
+  draws from the seed of the component or the sequence calling it, so
+  random stability holds with no generator passed in.
+
+### The memory
+
+`Memory` is tvip's `tvip_memory`: a sparse memory behind a bus of a byte
+width given at run time, a beat `index` of a burst of `burst_size`-byte
+beats from `base` starting at `(base & !(burst_size - 1)) + burst_size *
+index`, its bytes on the lanes of the address modulo the bus's bytes.
+
+- It holds the items' fixed types (address `u64`, data `BigUint`, strobe
+  `u128`), so it is not generic.
+- Bytes are kept in lines of 128 bytes (the widest bus's) with a mask of
+  the bytes written, in a `HashMap` by line: a beat never crosses a line
+  (it starts aligned to its size, at most the bus's bytes, which divide
+  128), so a beat looks up one line rather than one entry per byte.
+- Bytes never written read as a default: a value (0 unless set), or a
+  random byte at each read (tvip's `default_data` left unknown).
+
+### Converting values
+
+`resize(&value, width)` moves the low `width` bits of a value from one
+type to another through the component SDK's `Packed` (its `pack` into
+words, its `unpack` from them), which the generated types and the items'
+fixed types all implement; a narrower type truncates, as a SystemVerilog
+assignment does. The width is the bus's, from `axi_pkg`'s constants. Up to
+128 bits the words stay on the stack.
+
+- A trait of `common`'s own over `u8` to `u128` and `BigUint` was set
+  aside for `Packed`, which already covers them. verald-random's
+  `RandValue` was not taken: it converts through `BigInt` and panics
+  rather than truncates.
+- The SDK, which owns `Packed`, is where it belongs; it is proposed to
+  Veryl (see [todo.md](todo.md#proposals-to-veryl)).
 
 ## The AXI VIP
 
@@ -144,7 +207,7 @@ To be designed in detail at each step; the outline:
 1. The skeleton: the repository, the documents, `common` empty, the AXI
    interface and package with the crate generating them, and an example
    whose test binds clocking blocks to them. Done.
-2. `common`: `DelayConfig`, `Memory`, the conversion trait, with unit tests.
+2. `common`: `DelayConfig`, `Memory`, `resize`, with unit tests. Done.
 3. The AXI configuration and item.
 4. The monitor and the master agent.
 5. The slave agent and its default sequence; the example's default test

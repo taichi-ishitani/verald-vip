@@ -6,6 +6,10 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
+# For the random numbers (`urandom_range`), drawn from the caller's seed.
+verald = { git = "https://github.com/taichi-ishitani/verald", default-features = false, features = ["random"] }
+# `Packed` and `BigUint`: the same types as the code `import!` generates.
+veryl-component = "0.2"
 
 # Standalone package.
 [workspace]
