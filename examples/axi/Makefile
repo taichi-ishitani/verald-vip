@@ -15,7 +15,7 @@
 TESTS := WriteRead RequestDelay ResponseDelay ReadyDelay \
          OutOfOrderResponse ReadInterleave WvalidPrecedingAwvalid
 CHANNELS := WRITE_ADDRESS WRITE_DATA WRITE_RESPONSE READ_ADDRESS READ_RESPONSE
-VERYL ?= veryl +local
+VERYL ?= veryl +nightly
 WAVE ?= off
 
 ifeq ($(filter $(WAVE),on off),)

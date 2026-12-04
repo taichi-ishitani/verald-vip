@@ -5,9 +5,10 @@ decisions made so far and the reasons behind them. The first VIP is AXI4,
 ported from tvip-axi; the parts it needs from tue and tvip-common come with
 it.
 
-Status: steps 1 and 2 below. The AXI interface and its types are defined
-and exported, an example testbench binds clocking blocks to them, and
-`common` has its parts.
+Status: steps 1 to 6 below. The AXI interface, the monitor, the master
+and slave agents and their sequences work, with the delays, out-of-order
+responses and interleaving, and the example runs tvip's sample tests.
+The assertions (step 7) are next.
 
 - [Layout](#layout)
 - [Dependencies](#dependencies)

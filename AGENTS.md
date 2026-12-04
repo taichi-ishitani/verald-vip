@@ -31,7 +31,8 @@ recorded in [docs/design.md](docs/design.md); read it, and Verald's own
 - Each crate is a package of its own (`common`, `axi`,
   `examples/*`). Test with `cargo test` in each; run test, fmt
   and clippy together when verifying.
-- The examples run with `veryl +latest test` in their directory.
+- The examples run with `veryl +nightly test` (or `make`) in their
+  directory, as Verald's do until a release has veryl-lang/veryl#3809.
 - Verald is a git dependency. To build against a local checkout, put a
   `.cargo/config.toml` (not committed) at the top of this repository:
 

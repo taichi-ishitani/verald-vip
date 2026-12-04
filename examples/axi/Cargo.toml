@@ -13,9 +13,9 @@ verald-axi = { path = "../../axi" }
 verald-vip-common = { path = "../../common" }
 # The component derives refer to `::veryl_component`; the same version as
 # Verald's.
-# Unreleased Veryl: veryl-lang/veryl#3809 (`Enum`), as Verald depends on it
-# until merged; the examples run with `veryl +local` of the same commit.
-veryl-component = { git = "https://github.com/taichi-ishitani/veryl", branch = "feat/import-enum-variants" }
+# Unreleased Veryl: veryl-lang/veryl#3809 (`Enum`), at its merge commit as
+# Verald's, until a release has it; the examples run with `veryl +nightly`.
+veryl-component = { git = "https://github.com/veryl-lang/veryl", rev = "b2f5a05" }
 
 # Standalone package.
 [workspace]

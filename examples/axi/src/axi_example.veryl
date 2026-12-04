@@ -3,7 +3,7 @@
 /// sample. The test is given at run time, as a runtime argument, and so
 /// are the channels the delay holds back (each a flag):
 ///
-///     veryl +local test --runtime-arg=VERALD_TESTNAME=ReadyDelay \
+///     veryl +nightly test --runtime-arg=VERALD_TESTNAME=ReadyDelay \
 ///         --runtime-arg=WRITE_ADDRESS_DELAY
 ///
 /// The flags: `WRITE_ADDRESS_DELAY`, `WRITE_DATA_DELAY`,
