@@ -4,13 +4,14 @@
 //! - the interface and the types of its signals, for Veryl
 //!   (`axi_if.veryl`, `axi_pkg.veryl`, marked `#[export]`), generated here
 //!   ([`axi_if`], [`axi_pkg`]) at the widths of the project's properties;
-//! - the configuration of an agent ([`Config`]);
-//! - the transaction ([`Transaction`]), shared as a [`TransactionHandle`];
-//! - the monitor ([`Monitor`]) and the master agent ([`MasterAgent`]), with
-//!   the master's sequences ([`MasterSequence`], [`MasterBfm`]);
-//! - the slave agent ([`SlaveAgent`]), with the slave's sequences
-//!   ([`SlaveSequence`], [`SlaveDefaultSequence`]) and its memory
-//!   ([`Status`]).
+//! - the configuration of an agent ([`AxiConfig`]);
+//! - the item ([`AxiItem`]), shared as an [`AxiItemHandle`];
+//! - the monitor ([`AxiMonitor`]) and the master agent ([`AxiMasterAgent`]), with
+//!   the master's sequences ([`AxiMasterSequence`], [`AxiMasterBfm`]);
+//! - the slave agent ([`AxiSlaveAgent`]), with the slave's sequences
+//!   ([`AxiSlaveSequence`], [`AxiSlaveDefaultSequence`]) and its memory
+//!   ([`AxiStatus`]), which its data monitor ([`AxiSlaveDataMonitor`])
+//!   writes.
 
 #![allow(async_fn_in_trait)]
 
@@ -22,25 +23,30 @@ veryl_component::import!(axi_if, use(axi_pkg = crate::axi_pkg));
 // The enums of the package as random variables.
 verald::random::impl_rand_enum!(axi_pkg::BurstSize, axi_pkg::BurstType, axi_pkg::Response);
 
+/// `axi_pkg`'s enums, named as the VIP's other types.
+pub type AxiBurstSize = axi_pkg::BurstSize;
+pub type AxiBurstType = axi_pkg::BurstType;
+pub type AxiResponse = axi_pkg::Response;
+
 mod channel;
 mod config;
+mod item;
 mod master_agent;
 mod master_sequence;
 mod monitor;
 mod payload;
 mod slave_agent;
 mod slave_sequence;
-mod transaction;
 
-pub use config::{Config, ConfigError, Context, Ordering, Protocol, Status};
-pub use master_agent::{MasterAgent, MasterDriver, MasterSequencer};
-pub use master_sequence::{MasterBfm, MasterSeqBase, MasterSequence};
-pub use monitor::Monitor;
-pub use slave_agent::{SlaveAgent, SlaveDriver, SlaveSequencer};
-pub use slave_sequence::{SlaveDefaultSequence, SlaveSeqBase, SlaveSequence};
-pub use transaction::{
-    AccessType, EventKind, MemoryType, Transaction, TransactionHandle, burst_bytes, request_ended,
+pub use config::{AxiConfig, AxiConfigError, AxiContext, AxiOrdering, AxiProtocol, AxiStatus};
+pub use item::{
+    AxiAccessType, AxiEventKind, AxiItem, AxiItemHandle, AxiMemoryType, burst_bytes, request_ended,
 };
+pub use master_agent::{AxiMasterAgent, AxiMasterDriver, AxiMasterSequencer};
+pub use master_sequence::{AxiMasterBfm, AxiMasterSeqBase, AxiMasterSequence};
+pub use monitor::AxiMonitor;
+pub use slave_agent::{AxiSlaveAgent, AxiSlaveDataMonitor, AxiSlaveDriver, AxiSlaveSequencer};
+pub use slave_sequence::{AxiSlaveDefaultSequence, AxiSlaveSeqBase, AxiSlaveSequence};
 
 // The limits on the project's properties. Veryl has no check at compile
 // time, so they are checked here, on the description it writes: a project

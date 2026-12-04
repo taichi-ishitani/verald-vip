@@ -6,7 +6,7 @@ them.
 
 ## AXI VIP
 
-- Steps 6 and 7 ([Steps](design.md#steps)).
+- Step 7 ([Steps](design.md#steps)).
 - The sequencers' item waiters (an item by ID from the monitor's ports),
   for sequences waiting for the bus's items ([The monitor and the master
   agent](design.md#the-monitor-and-the-master-agent)).

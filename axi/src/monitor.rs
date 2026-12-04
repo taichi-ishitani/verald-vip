@@ -13,12 +13,12 @@ use crate::channel::{
     AddressSample, ResponseSample, WriteDataSample, address_sample, channel, read_response_sample,
     write_data_sample, write_response_sample,
 };
-use crate::config::{Config, Context};
-use crate::payload::{ResponseStore, end_unfinished};
-use crate::transaction::{
-    AccessType, EventKind, Transaction, TransactionHandle, begin_address, begin_response,
+use crate::config::{AxiConfig, AxiContext};
+use crate::item::{
+    AxiAccessType, AxiEventKind, AxiItem, AxiItemHandle, begin_address, begin_response,
     begin_write_data, end_address, end_response, end_write_data, request_ended,
 };
+use crate::payload::{ResponseStore, end_unfinished};
 
 #[clocking]
 struct AwCb {
@@ -63,7 +63,7 @@ struct RCb {
 channel!(AwCb, WCb, BCb, ArCb, RCb);
 address_sample!(
     AwCb,
-    AccessType::Write,
+    AxiAccessType::Write,
     awvalid,
     awready,
     awid,
@@ -77,7 +77,7 @@ address_sample!(
 );
 address_sample!(
     ArCb,
-    AccessType::Read,
+    AxiAccessType::Read,
     arvalid,
     arready,
     arid,
@@ -97,16 +97,16 @@ read_response_sample!(RCb);
 pub(crate) struct Ports {
     /// Each request at its address's begin, for a slave's sequencer to
     /// answer.
-    pub begin: AnalysisPort<TransactionHandle>,
+    pub begin: AnalysisPort<AxiItemHandle>,
     /// Each request at its address's acceptance.
-    pub address: AnalysisPort<TransactionHandle>,
+    pub address: AnalysisPort<AxiItemHandle>,
     /// Each request at its end: its address's acceptance, and a write's
     /// last data.
-    pub request: AnalysisPort<TransactionHandle>,
+    pub request: AnalysisPort<AxiItemHandle>,
     /// Each item at its response's end.
-    pub response: AnalysisPort<TransactionHandle>,
+    pub response: AnalysisPort<AxiItemHandle>,
     /// Each item, whole, at its response's end.
-    pub item: AnalysisPort<TransactionHandle>,
+    pub item: AnalysisPort<AxiItemHandle>,
 }
 
 /// The items between the channels.
@@ -114,18 +114,18 @@ pub(crate) struct Ports {
 struct Stores {
     /// Writes whose address came before their data, and whose data came
     /// before their address.
-    address_first: RefCell<VecDeque<TransactionHandle>>,
-    data_first: RefCell<VecDeque<TransactionHandle>>,
+    address_first: RefCell<VecDeque<AxiItemHandle>>,
+    data_first: RefCell<VecDeque<AxiItemHandle>>,
     /// Requests waiting for their responses.
     write_responses: ResponseStore,
     read_responses: ResponseStore,
 }
 
 impl Stores {
-    fn responses(&self, access: AccessType) -> &ResponseStore {
+    fn responses(&self, access: AxiAccessType) -> &ResponseStore {
         match access {
-            AccessType::Write => &self.write_responses,
-            AccessType::Read => &self.read_responses,
+            AxiAccessType::Write => &self.write_responses,
+            AxiAccessType::Read => &self.read_responses,
         }
     }
 
@@ -146,15 +146,15 @@ impl Stores {
 /// `request_item_port` at a request's end, `response_item_port` and
 /// `item_port` (the agent's analysis port) at a response's end. Writes
 /// whose data comes before their address are taken. The items' events
-/// (`EventKind`, `Transfer`) are triggered as the channels go.
+/// (`AxiEventKind`, `Transfer`) are triggered as the channels go.
 #[component(monitor)]
-pub struct Monitor {
+pub struct AxiMonitor {
     #[context]
-    context: Context,
+    context: AxiContext,
     #[analysis_port]
-    item_port: AnalysisPort<TransactionHandle>,
+    item_port: AnalysisPort<AxiItemHandle>,
     #[request_port]
-    request_port: AnalysisPort<TransactionHandle>,
+    request_port: AnalysisPort<AxiItemHandle>,
     ports: Ports,
     areset: Reset,
     aw: AwCb,
@@ -166,17 +166,17 @@ pub struct Monitor {
 }
 
 #[component(monitor)]
-impl Component for Monitor {
-    type Context = Context;
+impl Component for AxiMonitor {
+    type Context = AxiContext;
 
-    fn build(scope: &Scope, context: Context) -> Result<Self, TestError> {
+    fn build(scope: &Scope, context: AxiContext) -> Result<Self, TestError> {
         let path = context.config().monitor_if;
         let aclk = format!("{path}.aclk");
         let aclk = Some(aclk.as_str());
         let axi = Some(path);
         let item_port = AnalysisPort::new();
         let request_port = AnalysisPort::new();
-        Ok(Monitor {
+        Ok(AxiMonitor {
             ports: Ports {
                 begin: request_port.clone(),
                 address: AnalysisPort::new(),
@@ -254,19 +254,19 @@ impl Component for Monitor {
     }
 }
 
-impl Monitor {
+impl AxiMonitor {
     /// The port publishing each request at its address's acceptance.
-    pub fn address_item_port(&self) -> AnalysisPort<TransactionHandle> {
+    pub fn address_item_port(&self) -> AnalysisPort<AxiItemHandle> {
         self.ports.address.clone()
     }
 
     /// The port publishing each request at its end.
-    pub fn request_item_port(&self) -> AnalysisPort<TransactionHandle> {
+    pub fn request_item_port(&self) -> AnalysisPort<AxiItemHandle> {
         self.ports.request.clone()
     }
 
     /// The port publishing each item at its response's end.
-    pub fn response_item_port(&self) -> AnalysisPort<TransactionHandle> {
+    pub fn response_item_port(&self) -> AnalysisPort<AxiItemHandle> {
         self.ports.response.clone()
     }
 }
@@ -275,11 +275,11 @@ impl Monitor {
 /// began if it came first.
 async fn address_thread<C: AddressSample>(
     cb: &mut C,
-    config: &Config,
+    config: &AxiConfig,
     stores: &Stores,
     ports: &Ports,
 ) {
-    let write = C::ACCESS == AccessType::Write;
+    let write = C::ACCESS == AxiAccessType::Write;
     loop {
         cb.wait_valid().await;
         let first = if write {
@@ -288,7 +288,7 @@ async fn address_thread<C: AddressSample>(
             None
         };
         let item = first.unwrap_or_else(|| {
-            let item = Transaction::default().into_handle();
+            let item = AxiItem::default().into_handle();
             if write {
                 stores.address_first.borrow_mut().push_back(item.clone());
             }
@@ -311,11 +311,11 @@ async fn address_thread<C: AddressSample>(
 /// address came first or a new one.
 async fn write_data_thread<C: WriteDataSample>(
     cb: &mut C,
-    config: &Config,
+    config: &AxiConfig,
     stores: &Stores,
     ports: &Ports,
 ) {
-    let mut current: Option<(TransactionHandle, Vec<BigUint>, Vec<u128>)> = None;
+    let mut current: Option<(AxiItemHandle, Vec<BigUint>, Vec<u128>)> = None;
     loop {
         cb.wait_valid().await;
         if current.is_none() {
@@ -324,7 +324,7 @@ async fn write_data_thread<C: WriteDataSample>(
                 .borrow_mut()
                 .pop_front()
                 .unwrap_or_else(|| {
-                    let item = Transaction::default().into_handle();
+                    let item = AxiItem::default().into_handle();
                     stores.data_first.borrow_mut().push_back(item.clone());
                     item
                 });
@@ -355,7 +355,7 @@ async fn write_data_thread<C: WriteDataSample>(
 /// a burst may be interleaved with others of other IDs.
 async fn response_thread<C: ResponseSample>(
     cb: &mut C,
-    config: &Config,
+    config: &AxiConfig,
     stores: &Stores,
     ports: &Ports,
     run_context: &RunContext,
@@ -369,7 +369,7 @@ async fn response_thread<C: ResponseSample>(
             match store.front(id) {
                 Some(item) => {
                     current = Some(id);
-                    if !item.is_on(EventKind::ResponseBegin) {
+                    if !item.is_on(AxiEventKind::ResponseBegin) {
                         begin_response(&item);
                     }
                 }

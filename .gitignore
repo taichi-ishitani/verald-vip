@@ -9,3 +9,5 @@ dependencies/
 *.f
 # Locks are not kept: with the local patch they would record a path.
 Cargo.lock
+# Waveforms (`veryl test --wave`).
+*.vcd

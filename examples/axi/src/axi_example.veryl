@@ -1,22 +1,51 @@
-/// Runs a test of the AXI VIP's example testbench. The test is given at run
-/// time, as a runtime argument:
+/// Runs a test of the AXI VIP's example testbench: a master agent on one
+/// bus, a slave agent on another, and `axi_delay` between them, as tvip's
+/// sample. The test is given at run time, as a runtime argument, and so
+/// are the channels the delay holds back (each a flag):
 ///
-///     veryl +latest test --runtime-arg=VERALD_TESTNAME=WriteReadTest
+///     veryl +local test --runtime-arg=VERALD_TESTNAME=ReadyDelay \
+///         --runtime-arg=WRITE_ADDRESS_DELAY
+///
+/// The flags: `WRITE_ADDRESS_DELAY`, `WRITE_DATA_DELAY`,
+/// `WRITE_RESPONSE_DELAY`, `READ_ADDRESS_DELAY`, `READ_RESPONSE_DELAY`.
 #[test(axi_test)]
 module axi_test {
     inst clk: $tb::clock_gen;
     inst rst: $tb::reset_gen ( clk );
-    inst axi: verald_axi::axi_if;
     inst tb : $comp::verald_axi_example;
 
-    assign axi.aclk   = clk;
-    assign axi.areset = rst;
+    // The master's bus, and the slave's.
+    inst axi_m: verald_axi::axi_if;
+    inst axi_s: verald_axi::axi_if;
+
+    assign axi_m.aclk   = clk;
+    assign axi_m.areset = rst;
+    assign axi_s.aclk   = clk;
+    assign axi_s.areset = rst;
+
+    var args        : $tb::runtime_args   ;
+    var delay_enable: logic            <5>;
+
+    inst u_delay: axi_delay #(
+        DELAY: 8,
+    ) (
+        i_clk    : clk         ,
+        i_rst    : rst         ,
+        i_enable : delay_enable,
+        slave_if : axi_m       ,
+        master_if: axi_s       ,
+    );
 
     initial {
-        tb.set_modport("axi_master", axi.master);
-        tb.set_modport("axi_slave", axi.slave);
-        tb.set_modport("axi_monitor", axi.monitor);
-        tb.start("WriteReadTest");
+        delay_enable = {
+            args.exists("READ_RESPONSE_DELAY"), args.exists("READ_ADDRESS_DELAY"), args.exists("WRITE_RESPONSE_DELAY"),
+            args.exists("WRITE_DATA_DELAY"), args.exists("WRITE_ADDRESS_DELAY")
+        };
+        tb.set_modport("axi_master", axi_m.master);
+        tb.set_modport("axi_master_monitor", axi_m.monitor);
+        tb.set_modport("axi_slave", axi_s.slave);
+        tb.set_modport("axi_slave_monitor", axi_s.monitor);
+        tb.start("WriteRead");
         clk.start();
         rst.assert(clk);
     }

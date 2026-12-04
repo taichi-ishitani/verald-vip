@@ -4,62 +4,64 @@ use std::collections::HashSet;
 
 use verald::prelude::randomize_with;
 use verald::random::set_seed;
-use verald_axi::axi_pkg::{BurstSize, Response};
-use verald_axi::{AccessType, Config, MemoryType, Ordering, Protocol, Transaction, burst_bytes};
+use verald_axi::{
+    AxiAccessType, AxiBurstSize, AxiConfig, AxiItem, AxiMemoryType, AxiOrdering, AxiProtocol,
+    AxiResponse, burst_bytes,
+};
 use verald_vip_common::DelayConfig;
 use veryl_component::num_bigint::BigUint;
 
-fn config() -> Config {
-    Config {
+fn config() -> AxiConfig {
+    AxiConfig {
         id_width: 4,
         address_width: 32,
         data_width: 64,
         max_burst_length: 16,
         qos_range: (2, 5),
-        ..Config::default()
+        ..AxiConfig::default()
     }
 }
 
 #[test]
 fn the_default_configuration_is_valid() {
-    Config::default().validate().unwrap();
+    AxiConfig::default().validate().unwrap();
     config().validate().unwrap();
 }
 
 #[test]
 fn settings_out_of_range_are_reported() {
-    let bad = |c: Config| c.validate().unwrap_err().to_string();
+    let bad = |c: AxiConfig| c.validate().unwrap_err().to_string();
     assert!(
-        bad(Config {
+        bad(AxiConfig {
             data_width: 48,
             ..config()
         })
         .contains("data_width 48")
     );
     assert!(
-        bad(Config {
+        bad(AxiConfig {
             qos_range: (6, 5),
             ..config()
         })
         .contains("qos_range")
     );
-    let lite = Config {
-        protocol: Protocol::Axi4Lite,
+    let lite = AxiConfig {
+        protocol: AxiProtocol::Axi4Lite,
         max_burst_length: 1,
         qos_range: (0, 0),
-        response_ordering: Ordering::InOrder,
+        response_ordering: AxiOrdering::InOrder,
         ..config()
     };
     lite.validate().unwrap();
     assert!(
-        bad(Config {
+        bad(AxiConfig {
             max_burst_length: 2,
             ..lite.clone()
         })
         .contains("max_burst_length")
     );
     assert!(
-        bad(Config {
+        bad(AxiConfig {
             data_width: 128,
             ..lite
         })
@@ -71,7 +73,7 @@ fn settings_out_of_range_are_reported() {
 fn a_request_follows_the_configuration() {
     set_seed(1);
     let c = config();
-    let mut item = Transaction::default();
+    let mut item = AxiItem::default();
     item.request_mode();
     let (mut kinds, mut sizes) = (HashSet::new(), HashSet::new());
     for _ in 0..200 {
@@ -113,12 +115,12 @@ fn a_request_takes_inline_constraints_and_delays() {
     c.request_start_delay.set(DelayConfig::new(3, 3));
     c.write_data_delay.set(DelayConfig::new(1, 4));
     c.bready_delay.set(DelayConfig::new(7, 7));
-    let mut item = Transaction::default();
+    let mut item = AxiItem::default();
     item.request_mode();
     randomize_with!(item, &c, {
-        access_type == AccessType::Write;
+        access_type == AxiAccessType::Write;
         burst_length == 8;
-        burst_size == BurstSize::BurstSize4Bytes;
+        burst_size == AxiBurstSize::BurstSize4Bytes;
         need_response;
     })
     .unwrap();
@@ -132,21 +134,21 @@ fn a_request_takes_inline_constraints_and_delays() {
 #[test]
 fn axi4_lite_requests() {
     set_seed(3);
-    let c = Config {
-        protocol: Protocol::Axi4Lite,
+    let c = AxiConfig {
+        protocol: AxiProtocol::Axi4Lite,
         data_width: 32,
         max_burst_length: 1,
         qos_range: (0, 0),
-        response_ordering: Ordering::InOrder,
+        response_ordering: AxiOrdering::InOrder,
         ..config()
     };
-    let mut item = Transaction::default();
+    let mut item = AxiItem::default();
     item.request_mode();
     for _ in 0..50 {
         item.randomize(&c).unwrap();
         assert_eq!(item.burst_length, 1);
-        assert_eq!(item.burst_size, BurstSize::BurstSize4Bytes);
-        assert_eq!(item.memory_type, MemoryType::DeviceNonBufferable);
+        assert_eq!(item.burst_size, AxiBurstSize::BurstSize4Bytes);
+        assert_eq!(item.memory_type, AxiMemoryType::DeviceNonBufferable);
         assert_eq!(item.qos, 0);
     }
 }
@@ -154,16 +156,16 @@ fn axi4_lite_requests() {
 #[test]
 fn a_response_keeps_the_request() {
     set_seed(4);
-    let c = Config {
+    let c = AxiConfig {
         response_weight_okay: 3,
         response_weight_slave_error: 1,
         ..config()
     };
     c.response_delay.set(DelayConfig::new(2, 2));
-    let mut item = Transaction::default();
+    let mut item = AxiItem::default();
     item.request_mode();
     randomize_with!(item, &c, {
-        access_type == AccessType::Read;
+        access_type == AxiAccessType::Read;
         burst_length == 4;
     })
     .unwrap();
@@ -187,12 +189,12 @@ fn a_response_keeps_the_request() {
         assert!(
             item.response
                 .iter()
-                .all(|r| matches!(r, Response::Okay | Response::SlaveError))
+                .all(|r| matches!(r, AxiResponse::Okay | AxiResponse::SlaveError))
         );
         okay += item
             .response
             .iter()
-            .filter(|r| **r == Response::Okay)
+            .filter(|r| **r == AxiResponse::Okay)
             .count();
         assert_eq!(item.response_delay, [2, 2, 2, 2]);
         assert!(item.need_response);
@@ -203,7 +205,7 @@ fn a_response_keeps_the_request() {
     // A write: one response, the data kept.
     item.request_mode();
     randomize_with!(item, &c, {
-        access_type == AccessType::Write;
+        access_type == AxiAccessType::Write;
     })
     .unwrap();
     let data: Vec<BigUint> = item.data.clone();
@@ -215,21 +217,21 @@ fn a_response_keeps_the_request() {
 
 #[test]
 fn memory_types_and_caches() {
-    use AccessType::{Read, Write};
-    assert_eq!(MemoryType::WriteBackNoAllocate.encode(Write), 0b0111);
-    assert_eq!(MemoryType::WriteBackNoAllocate.encode(Read), 0b1011);
+    use AxiAccessType::{Read, Write};
+    assert_eq!(AxiMemoryType::WriteBackNoAllocate.encode(Write), 0b0111);
+    assert_eq!(AxiMemoryType::WriteBackNoAllocate.encode(Read), 0b1011);
     assert_eq!(
-        MemoryType::decode(0b1110, Read),
-        Some(MemoryType::WriteThroughReadAllocate)
+        AxiMemoryType::decode(0b1110, Read),
+        Some(AxiMemoryType::WriteThroughReadAllocate)
     );
-    assert_eq!(MemoryType::decode(0b0100, Write), None);
-    let lite = Config {
-        protocol: Protocol::Axi4Lite,
+    assert_eq!(AxiMemoryType::decode(0b0100, Write), None);
+    let lite = AxiConfig {
+        protocol: AxiProtocol::Axi4Lite,
         ..config()
     };
-    let item = Transaction {
-        memory_type: MemoryType::DeviceBufferable,
-        ..Transaction::default()
+    let item = AxiItem {
+        memory_type: AxiMemoryType::DeviceBufferable,
+        ..AxiItem::default()
     };
     assert_eq!(item.cache(&config()), 0b0001);
     assert_eq!(item.cache(&lite), 0);

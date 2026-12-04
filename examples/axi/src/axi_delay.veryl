@@ -1,0 +1,254 @@
+/// A channel passed through `DELAY` register stages when enabled, as a
+/// register slice: a stage takes the one before when it is empty or moves
+/// on. Disabled, the channel passes straight through.
+module axi_delay_unit #(
+    param DELAY: u32  = 1    ,
+    param DATA : type = logic,
+) (
+    i_clk   : input  clock,
+    i_rst   : input  reset,
+    i_enable: input  logic,
+    i_valid : input  logic,
+    o_ready : output logic,
+    i_d     : input  DATA ,
+    o_valid : output logic,
+    i_ready : input  logic,
+    o_d     : output DATA ,
+) {
+    // The stages' outputs, and whether each may take a new value.
+    var valid: logic [DELAY];
+    var data : DATA  [DELAY];
+    var ready: logic [DELAY];
+
+    for i in 0..DELAY :g_stage {
+        always_ff (i_clk, i_rst) {
+            if_reset {
+                valid[i] = 0;
+                data[i]  = '0;
+            } else if ready[i] {
+                if i == 0 {
+                    valid[i] = i_enable && i_valid;
+                    data[i]  = i_d;
+                } else {
+                    valid[i] = valid[i - 1];
+                    data[i]  = data[i - 1];
+                }
+            }
+        }
+
+        if i == DELAY - 1 :g_last {
+            assign ready[i] = i_ready || !valid[i];
+        } else {
+            assign ready[i] = ready[i + 1] || !valid[i];
+        }
+    }
+
+    assign o_ready = if i_enable ? ready[0] : i_ready;
+    assign o_valid = if i_enable ? valid[DELAY - 1] : i_valid;
+    assign o_d     = if i_enable ? data[DELAY - 1] : i_d;
+}
+
+/// Delays the channels between a master and a slave, as tvip's sample
+/// delay: each channel enabled by its bit of `i_enable` (write address,
+/// write data, write response, read address, read response, from bit 0)
+/// goes through `DELAY` stages; the others pass straight through. Delaying
+/// the write address alone brings the write data before its address.
+module axi_delay #(
+    param DELAY: u32 = 8,
+) (
+    i_clk    : input   clock                        ,
+    i_rst    : input   reset                        ,
+    i_enable : input   logic                     <5>,
+    slave_if : modport verald_axi::axi_if::slave    ,
+    master_if: modport verald_axi::axi_if::master   ,
+) {
+    // What each channel carries besides its valid and ready.
+    struct address {
+        id   : verald_axi::axi_pkg::id          ,
+        addr : verald_axi::axi_pkg::address     ,
+        len  : verald_axi::axi_pkg::burst_length,
+        size : verald_axi::axi_pkg::burst_size  ,
+        burst: verald_axi::axi_pkg::burst_type  ,
+        cache: verald_axi::axi_pkg::cache       ,
+        prot : verald_axi::axi_pkg::protection  ,
+        qos  : verald_axi::axi_pkg::qos         ,
+    }
+
+    struct write_data {
+        data: verald_axi::axi_pkg::data  ,
+        strb: verald_axi::axi_pkg::strobe,
+        last: logic                      ,
+    }
+
+    struct write_response {
+        id  : verald_axi::axi_pkg::id      ,
+        resp: verald_axi::axi_pkg::response,
+    }
+
+    struct read_data {
+        id  : verald_axi::axi_pkg::id      ,
+        data: verald_axi::axi_pkg::data    ,
+        resp: verald_axi::axi_pkg::response,
+        last: logic                        ,
+    }
+
+    // The write address channel
+    var aw_d: address;
+    var aw_q: address;
+    always_comb {
+        aw_d.id    = slave_if.awid;
+        aw_d.addr  = slave_if.awaddr;
+        aw_d.len   = slave_if.awlen;
+        aw_d.size  = slave_if.awsize;
+        aw_d.burst = slave_if.awburst;
+        aw_d.cache = slave_if.awcache;
+        aw_d.prot  = slave_if.awprot;
+        aw_d.qos   = slave_if.awqos;
+    }
+    always_comb {
+        master_if.awid    = aw_q.id;
+        master_if.awaddr  = aw_q.addr;
+        master_if.awlen   = aw_q.len;
+        master_if.awsize  = aw_q.size;
+        master_if.awburst = aw_q.burst;
+        master_if.awcache = aw_q.cache;
+        master_if.awprot  = aw_q.prot;
+        master_if.awqos   = aw_q.qos;
+    }
+    inst u_aw: axi_delay_unit #(
+        DELAY         ,
+        DATA : address,
+    ) (
+        i_clk                      ,
+        i_rst                      ,
+        i_enable: i_enable[0]      ,
+        i_valid : slave_if.awvalid ,
+        o_ready : slave_if.awready ,
+        i_d     : aw_d             ,
+        o_valid : master_if.awvalid,
+        i_ready : master_if.awready,
+        o_d     : aw_q             ,
+    );
+
+    // The write data channel
+    var w_d: write_data;
+    var w_q: write_data;
+    always_comb {
+        w_d.data = slave_if.wdata;
+        w_d.strb = slave_if.wstrb;
+        w_d.last = slave_if.wlast;
+    }
+    always_comb {
+        master_if.wdata = w_q.data;
+        master_if.wstrb = w_q.strb;
+        master_if.wlast = w_q.last;
+    }
+    inst u_w: axi_delay_unit #(
+        DELAY            ,
+        DATA : write_data,
+    ) (
+        i_clk                     ,
+        i_rst                     ,
+        i_enable: i_enable[1]     ,
+        i_valid : slave_if.wvalid ,
+        o_ready : slave_if.wready ,
+        i_d     : w_d             ,
+        o_valid : master_if.wvalid,
+        i_ready : master_if.wready,
+        o_d     : w_q             ,
+    );
+
+    // The write response channel
+    var b_d: write_response;
+    var b_q: write_response;
+    always_comb {
+        b_d.id   = master_if.bid;
+        b_d.resp = master_if.bresp;
+    }
+    always_comb {
+        slave_if.bid   = b_q.id;
+        slave_if.bresp = b_q.resp;
+    }
+    inst u_b: axi_delay_unit #(
+        DELAY                ,
+        DATA : write_response,
+    ) (
+        i_clk                     ,
+        i_rst                     ,
+        i_enable: i_enable[2]     ,
+        i_valid : master_if.bvalid,
+        o_ready : master_if.bready,
+        i_d     : b_d             ,
+        o_valid : slave_if.bvalid ,
+        i_ready : slave_if.bready ,
+        o_d     : b_q             ,
+    );
+
+    // The read address channel
+    var ar_d: address;
+    var ar_q: address;
+    always_comb {
+        ar_d.id    = slave_if.arid;
+        ar_d.addr  = slave_if.araddr;
+        ar_d.len   = slave_if.arlen;
+        ar_d.size  = slave_if.arsize;
+        ar_d.burst = slave_if.arburst;
+        ar_d.cache = slave_if.arcache;
+        ar_d.prot  = slave_if.arprot;
+        ar_d.qos   = slave_if.arqos;
+    }
+    always_comb {
+        master_if.arid    = ar_q.id;
+        master_if.araddr  = ar_q.addr;
+        master_if.arlen   = ar_q.len;
+        master_if.arsize  = ar_q.size;
+        master_if.arburst = ar_q.burst;
+        master_if.arcache = ar_q.cache;
+        master_if.arprot  = ar_q.prot;
+        master_if.arqos   = ar_q.qos;
+    }
+    inst u_ar: axi_delay_unit #(
+        DELAY         ,
+        DATA : address,
+    ) (
+        i_clk                      ,
+        i_rst                      ,
+        i_enable: i_enable[3]      ,
+        i_valid : slave_if.arvalid ,
+        o_ready : slave_if.arready ,
+        i_d     : ar_d             ,
+        o_valid : master_if.arvalid,
+        i_ready : master_if.arready,
+        o_d     : ar_q             ,
+    );
+
+    // The read data channel
+    var r_d: read_data;
+    var r_q: read_data;
+    always_comb {
+        r_d.id   = master_if.rid;
+        r_d.data = master_if.rdata;
+        r_d.resp = master_if.rresp;
+        r_d.last = master_if.rlast;
+    }
+    always_comb {
+        slave_if.rid   = r_q.id;
+        slave_if.rdata = r_q.data;
+        slave_if.rresp = r_q.resp;
+        slave_if.rlast = r_q.last;
+    }
+    inst u_r: axi_delay_unit #(
+        DELAY           ,
+        DATA : read_data,
+    ) (
+        i_clk                     ,
+        i_rst                     ,
+        i_enable: i_enable[4]     ,
+        i_valid : master_if.rvalid,
+        o_ready : master_if.rready,
+        i_d     : r_d             ,
+        o_valid : slave_if.rvalid ,
+        i_ready : slave_if.rready ,
+        o_d     : r_q             ,
+    );
+}

@@ -7,9 +7,9 @@ use veryl_component::num_bigint::BigUint;
 
 use verald_vip_common::DelayConfig;
 
-use crate::axi_pkg::Response;
-use crate::config::Config;
-use crate::transaction::{AccessType, Transaction};
+use crate::AxiResponse;
+use crate::config::AxiConfig;
+use crate::item::{AxiAccessType, AxiItem};
 
 /// A channel's clocking block.
 pub(crate) trait Channel {
@@ -19,13 +19,13 @@ pub(crate) trait Channel {
 
 /// An address channel (AW, AR), as a monitor samples it.
 pub(crate) trait AddressSample: Channel {
-    const ACCESS: AccessType;
+    const ACCESS: AxiAccessType;
     /// Ticks until `valid` is high (`tick_until!`).
     async fn wait_valid(&mut self);
     /// Waits until `ready` is high, now or at a later edge.
     async fn wait_ready(&mut self);
     /// The request at the address channel, into `item`.
-    fn sample(&self, item: &mut Transaction, config: &Config);
+    fn sample(&self, item: &mut AxiItem, config: &AxiConfig);
 }
 
 /// An address channel, as a master drives it.
@@ -33,7 +33,7 @@ pub(crate) trait AddressDrive: Channel {
     /// Drives `item`'s request, or `valid` low, now (the clocking block's
     /// `drive`): a thread waiting for its next item next leaves the
     /// channel idle.
-    fn drive_request(&mut self, item: Option<&Transaction>, config: &Config);
+    fn drive_request(&mut self, item: Option<&AxiItem>, config: &AxiConfig);
     /// Ticks until `ready` is high (`tick_until!`).
     async fn wait_ready(&mut self);
 }
@@ -46,38 +46,38 @@ pub(crate) trait WriteDataSample: Channel {
     async fn wait_ready(&mut self);
     /// The beat's data and strobe.
     fn sample(&self) -> (BigUint, u128);
-    fn last(&self, config: &Config) -> bool;
+    fn last(&self, config: &AxiConfig) -> bool;
 }
 
 /// The write data channel, as a master drives it.
 pub(crate) trait WriteDataDrive: Channel {
     /// Drives the beat `beat` of `item`, or `wvalid` low, now.
-    fn drive_beat(&mut self, beat: Option<(&Transaction, usize)>, config: &Config);
+    fn drive_beat(&mut self, beat: Option<(&AxiItem, usize)>, config: &AxiConfig);
     /// Ticks until `wready` is high (`tick_until!`).
     async fn wait_ready(&mut self);
 }
 
 /// A response channel (B, R), as a master or a monitor samples it.
 pub(crate) trait ResponseSample: Channel {
-    const ACCESS: AccessType;
+    const ACCESS: AxiAccessType;
     /// Ticks until `valid` is high (`tick_until!`).
     async fn wait_valid(&mut self);
     /// Waits until `ready` is high, now or at a later edge.
     async fn wait_ready(&mut self);
-    fn id(&self, config: &Config) -> u32;
-    fn response(&self) -> Response;
+    fn id(&self, config: &AxiConfig) -> u32;
+    fn response(&self) -> AxiResponse;
     /// A read's data; `None` for a write's response.
     fn data(&self) -> Option<BigUint>;
-    fn last(&self, config: &Config) -> bool;
+    fn last(&self, config: &AxiConfig) -> bool;
 }
 
 /// A response channel's ready, as a master drives it.
 pub(crate) trait ReadyDrive {
     fn set_ready(&mut self, ready: bool);
     /// The ready's value at rest.
-    fn default_ready(config: &Config) -> bool;
+    fn default_ready(config: &AxiConfig) -> bool;
     /// The delay before the ready of the beat `beat` of `item`.
-    fn ready_delay(item: &Transaction, beat: usize) -> u32 {
+    fn ready_delay(item: &AxiItem, beat: usize) -> u32 {
         item.response_ready_delay.get(beat).copied().unwrap_or(0)
     }
 }
@@ -88,15 +88,15 @@ pub(crate) trait AcceptDrive: Channel {
     async fn wait_valid(&mut self);
     fn set_ready(&mut self, ready: bool);
     /// The ready's value at rest.
-    fn default_ready(config: &Config) -> bool;
+    fn default_ready(config: &AxiConfig) -> bool;
     /// How the ready's delay is drawn when no item gives it.
-    fn ready_delay(config: &Config) -> DelayConfig;
+    fn ready_delay(config: &AxiConfig) -> DelayConfig;
 }
 
 /// A response channel (B, R), as a slave drives it.
 pub(crate) trait ResponseDrive: Channel {
     /// Drives the beat `beat` of `item`'s response, or `valid` low, now.
-    fn drive_beat(&mut self, beat: Option<(&Transaction, usize)>, config: &Config);
+    fn drive_beat(&mut self, beat: Option<(&AxiItem, usize)>, config: &AxiConfig);
     /// Ticks until `ready` is high (`tick_until!`).
     async fn wait_ready(&mut self);
 }
@@ -116,7 +116,7 @@ macro_rules! address_sample {
     ($cb:ty, $access:expr, $valid:ident, $ready:ident, $id:ident, $addr:ident, $len:ident,
      $size:ident, $burst:ident, $cache:ident, $prot:ident, $qos:ident) => {
         impl $crate::channel::AddressSample for $cb {
-            const ACCESS: $crate::transaction::AccessType = $access;
+            const ACCESS: $crate::item::AxiAccessType = $access;
 
             async fn wait_valid(&mut self) {
                 verald::prelude::tick_until!(self.axi.$valid);
@@ -126,14 +126,10 @@ macro_rules! address_sample {
                 self.wait(|c| c.axi.$ready).await;
             }
 
-            fn sample(
-                &self,
-                item: &mut $crate::transaction::Transaction,
-                config: &$crate::config::Config,
-            ) {
+            fn sample(&self, item: &mut $crate::item::AxiItem, config: &$crate::config::AxiConfig) {
                 use verald_vip_common::resize;
                 use $crate::axi_pkg;
-                use $crate::config::Protocol;
+                use $crate::config::AxiProtocol;
                 let a = &self.axi;
                 item.access_type = $access;
                 item.id = if config.id_width > 0 {
@@ -143,15 +139,15 @@ macro_rules! address_sample {
                 };
                 item.address = resize(&a.$addr, axi_pkg::ADDRESS_WIDTH);
                 match config.protocol {
-                    Protocol::Axi4 => {
+                    AxiProtocol::Axi4 => {
                         item.burst_length = u16::from(a.$len) + 1;
                         item.burst_size = a.$size;
                         item.burst_type = a.$burst;
                     }
-                    Protocol::Axi4Lite => {
+                    AxiProtocol::Axi4Lite => {
                         item.burst_length = 1;
                         item.burst_size = resize(&config.max_burst_size(), 3);
-                        item.burst_type = axi_pkg::BurstType::Fixed;
+                        item.burst_type = $crate::AxiBurstType::Fixed;
                     }
                 }
                 item.set_cache(a.$cache, config);
@@ -169,8 +165,8 @@ macro_rules! address_drive {
         impl $crate::channel::AddressDrive for $cb {
             fn drive_request(
                 &mut self,
-                item: Option<&$crate::transaction::Transaction>,
-                config: &$crate::config::Config,
+                item: Option<&$crate::item::AxiItem>,
+                config: &$crate::config::AxiConfig,
             ) {
                 use verald_vip_common::resize;
                 use $crate::axi_pkg;
@@ -217,8 +213,8 @@ macro_rules! write_data_sample {
                 )
             }
 
-            fn last(&self, config: &$crate::config::Config) -> bool {
-                config.protocol == $crate::config::Protocol::Axi4Lite || self.axi.wlast
+            fn last(&self, config: &$crate::config::AxiConfig) -> bool {
+                config.protocol == $crate::config::AxiProtocol::Axi4Lite || self.axi.wlast
             }
         }
     };
@@ -230,8 +226,8 @@ macro_rules! write_data_drive {
         impl $crate::channel::WriteDataDrive for $cb {
             fn drive_beat(
                 &mut self,
-                beat: Option<(&$crate::transaction::Transaction, usize)>,
-                config: &$crate::config::Config,
+                beat: Option<(&$crate::item::AxiItem, usize)>,
+                config: &$crate::config::AxiConfig,
             ) {
                 use verald_vip_common::resize;
                 use $crate::axi_pkg;
@@ -244,7 +240,7 @@ macro_rules! write_data_drive {
                     if let Some(strobe) = item.strobe.get(beat) {
                         w.wstrb = resize(strobe, axi_pkg::STROBE_WIDTH);
                     }
-                    if config.protocol == $crate::config::Protocol::Axi4 {
+                    if config.protocol == $crate::config::AxiProtocol::Axi4 {
                         w.wlast = beat + 1 == usize::from(item.burst_length);
                     }
                 }
@@ -262,7 +258,7 @@ macro_rules! write_data_drive {
 macro_rules! write_response_sample {
     ($cb:ty) => {
         impl $crate::channel::ResponseSample for $cb {
-            const ACCESS: $crate::transaction::AccessType = $crate::transaction::AccessType::Write;
+            const ACCESS: $crate::item::AxiAccessType = $crate::item::AxiAccessType::Write;
 
             async fn wait_valid(&mut self) {
                 verald::prelude::tick_until!(self.axi.bvalid);
@@ -272,7 +268,7 @@ macro_rules! write_response_sample {
                 self.wait(|c| c.axi.bready).await;
             }
 
-            fn id(&self, config: &$crate::config::Config) -> u32 {
+            fn id(&self, config: &$crate::config::AxiConfig) -> u32 {
                 if config.id_width > 0 {
                     verald_vip_common::resize(&self.axi.bid, $crate::axi_pkg::ID_WIDTH)
                 } else {
@@ -280,7 +276,7 @@ macro_rules! write_response_sample {
                 }
             }
 
-            fn response(&self) -> $crate::axi_pkg::Response {
+            fn response(&self) -> $crate::AxiResponse {
                 self.axi.bresp
             }
 
@@ -288,7 +284,7 @@ macro_rules! write_response_sample {
                 None
             }
 
-            fn last(&self, _config: &$crate::config::Config) -> bool {
+            fn last(&self, _config: &$crate::config::AxiConfig) -> bool {
                 true
             }
         }
@@ -299,7 +295,7 @@ macro_rules! write_response_sample {
 macro_rules! read_response_sample {
     ($cb:ty) => {
         impl $crate::channel::ResponseSample for $cb {
-            const ACCESS: $crate::transaction::AccessType = $crate::transaction::AccessType::Read;
+            const ACCESS: $crate::item::AxiAccessType = $crate::item::AxiAccessType::Read;
 
             async fn wait_valid(&mut self) {
                 verald::prelude::tick_until!(self.axi.rvalid);
@@ -309,7 +305,7 @@ macro_rules! read_response_sample {
                 self.wait(|c| c.axi.rready).await;
             }
 
-            fn id(&self, config: &$crate::config::Config) -> u32 {
+            fn id(&self, config: &$crate::config::AxiConfig) -> u32 {
                 if config.id_width > 0 {
                     verald_vip_common::resize(&self.axi.rid, $crate::axi_pkg::ID_WIDTH)
                 } else {
@@ -317,7 +313,7 @@ macro_rules! read_response_sample {
                 }
             }
 
-            fn response(&self) -> $crate::axi_pkg::Response {
+            fn response(&self) -> $crate::AxiResponse {
                 self.axi.rresp
             }
 
@@ -328,8 +324,8 @@ macro_rules! read_response_sample {
                 ))
             }
 
-            fn last(&self, config: &$crate::config::Config) -> bool {
-                config.protocol == $crate::config::Protocol::Axi4Lite || self.axi.rlast
+            fn last(&self, config: &$crate::config::AxiConfig) -> bool {
+                config.protocol == $crate::config::AxiProtocol::Axi4Lite || self.axi.rlast
             }
         }
     };

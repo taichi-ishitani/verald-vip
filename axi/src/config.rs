@@ -6,12 +6,12 @@ use verald::prelude::{AgentConfig, DefaultSequence, InstanceContext, Knob};
 use verald_vip_common::{DelayConfig, Memory};
 
 use crate::axi_pkg;
-use crate::slave_agent::SlaveSequencer;
-use crate::slave_sequence::SlaveDefaultSequence;
+use crate::slave_agent::AxiSlaveSequencer;
+use crate::slave_sequence::AxiSlaveDefaultSequence;
 
 /// The protocol: AXI4, or AXI4-Lite (single beats, no ID, no QoS).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Protocol {
+pub enum AxiProtocol {
     #[default]
     Axi4,
     Axi4Lite,
@@ -19,7 +19,7 @@ pub enum Protocol {
 
 /// The order a slave responds in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Ordering {
+pub enum AxiOrdering {
     InOrder,
     #[default]
     OutOfOrder,
@@ -30,9 +30,9 @@ pub enum Ordering {
 /// checks them as tvip's constraints do. The delays and the readies at
 /// rest are [`Knob`]s, which a test may change while it runs.
 ///
-/// [`validate`]: Config::validate
+/// [`validate`]: AxiConfig::validate
 #[derive(Clone)]
-pub struct Config {
+pub struct AxiConfig {
     /// Whether the agent drives the bus (a driver and a sequencer), or
     /// only watches it (a monitor).
     pub active: bool,
@@ -42,7 +42,7 @@ pub struct Config {
     pub driver_if: &'static str,
     /// The path of the monitor's modport.
     pub monitor_if: &'static str,
-    pub protocol: Protocol,
+    pub protocol: AxiProtocol,
     /// The widths in use, at most the project's properties
     /// (`axi_pkg::ID_WIDTH`, ..). An ID width of 0: no ID.
     pub id_width: u32,
@@ -51,7 +51,7 @@ pub struct Config {
     pub max_burst_length: u16,
     /// The QoS values a request takes, inclusive.
     pub qos_range: (u8, u8),
-    pub response_ordering: Ordering,
+    pub response_ordering: AxiOrdering,
     /// The responses a slave keeps outstanding; 0: no limit.
     pub outstanding_responses: u32,
     pub enable_response_interleaving: bool,
@@ -78,27 +78,27 @@ pub struct Config {
     pub default_rready: Knob<bool>,
     pub rready_delay: Knob<DelayConfig>,
     /// The sequence a slave's sequencer runs in the background: by
-    /// default [`SlaveDefaultSequence`], which answers every request.
-    pub default_sequence: DefaultSequence<SlaveSequencer>,
+    /// default [`AxiSlaveDefaultSequence`], which answers every request.
+    pub default_sequence: DefaultSequence<AxiSlaveSequencer>,
 }
 
 /// An active agent, AXI4 at the project's widths, bursts up to 256 beats,
 /// out-of-order responses without limit or interleaving, every response
 /// `OKAY`, no delays, the readies high at rest, and a slave answering by
-/// [`SlaveDefaultSequence`].
-impl Default for Config {
+/// [`AxiSlaveDefaultSequence`].
+impl Default for AxiConfig {
     fn default() -> Self {
-        Config {
+        AxiConfig {
             active: true,
             driver_if: "",
             monitor_if: "",
-            protocol: Protocol::Axi4,
+            protocol: AxiProtocol::Axi4,
             id_width: axi_pkg::ID_WIDTH,
             address_width: axi_pkg::ADDRESS_WIDTH,
             data_width: axi_pkg::DATA_WIDTH,
             max_burst_length: 256,
             qos_range: (0, 0),
-            response_ordering: Ordering::OutOfOrder,
+            response_ordering: AxiOrdering::OutOfOrder,
             outstanding_responses: 0,
             enable_response_interleaving: false,
             min_interleave_size: 0,
@@ -121,12 +121,12 @@ impl Default for Config {
             arready_delay: Knob::default(),
             default_rready: Knob::new(true),
             rready_delay: Knob::default(),
-            default_sequence: DefaultSequence::new(SlaveDefaultSequence::new),
+            default_sequence: DefaultSequence::new(AxiSlaveDefaultSequence::new),
         }
     }
 }
 
-impl AgentConfig for Config {
+impl AgentConfig for AxiConfig {
     fn active(&self) -> bool {
         self.active
     }
@@ -135,7 +135,7 @@ impl AgentConfig for Config {
 /// What an agent keeps while it runs, as tvip's `tvip_axi_status`: the
 /// slave's memory.
 #[derive(Debug, Default)]
-pub struct Status {
+pub struct AxiStatus {
     /// What the writes a slave answered wrote, and its reads read: made at
     /// the slave agent's build, at the configuration's data width, unless
     /// the test set one first.
@@ -143,22 +143,22 @@ pub struct Status {
 }
 
 /// The context the agent's parts share: the configuration and the status,
-/// as an instance's (`Context::from(config)`).
-pub type Context = InstanceContext<Config, Status>;
+/// as an instance's (`AxiContext::from(config)`).
+pub type AxiContext = InstanceContext<AxiConfig, AxiStatus>;
 
-/// A setting out of its range, as [`Config::validate`] reports it.
+/// A setting out of its range, as [`AxiConfig::validate`] reports it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ConfigError(pub String);
+pub struct AxiConfigError(pub String);
 
-impl fmt::Display for ConfigError {
+impl fmt::Display for AxiConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "AXI configuration: {}", self.0)
     }
 }
 
-impl std::error::Error for ConfigError {}
+impl std::error::Error for AxiConfigError {}
 
-impl Config {
+impl AxiConfig {
     /// The width of a beat's strobe.
     pub fn strobe_width(&self) -> u32 {
         self.data_width / 8
@@ -171,8 +171,8 @@ impl Config {
 
     /// Checks the settings, as tvip's constraints: the widths within the
     /// project's and AXI's, and AXI4-Lite's limits.
-    pub fn validate(&self) -> Result<(), ConfigError> {
-        let fail = |what: String| Err(ConfigError(what));
+    pub fn validate(&self) -> Result<(), AxiConfigError> {
+        let fail = |what: String| Err(AxiConfigError(what));
         if self.id_width > axi_pkg::ID_WIDTH {
             return fail(format!(
                 "id_width {} is above the interface's {}",
@@ -214,7 +214,7 @@ impl Config {
                 self.min_interleave_size, self.max_interleave_size
             ));
         }
-        if self.protocol == Protocol::Axi4Lite {
+        if self.protocol == AxiProtocol::Axi4Lite {
             if !matches!(self.data_width, 32 | 64) {
                 return fail(format!(
                     "AXI4-Lite's data_width is 32 or 64, not {}",
@@ -227,7 +227,7 @@ impl Config {
             if self.qos_range != (0, 0) {
                 return fail("AXI4-Lite has no QoS: qos_range is (0, 0)".into());
             }
-            if self.response_ordering != Ordering::InOrder {
+            if self.response_ordering != AxiOrdering::InOrder {
                 return fail("AXI4-Lite responds in order".into());
             }
         }

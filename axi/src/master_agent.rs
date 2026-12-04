@@ -1,6 +1,7 @@
 //! The master agent: its driver, sequencer and agent, as tvip's master
 //! driver (its write and read sub-drivers in one), sequencer and agent.
 
+use std::collections::HashSet;
 use std::convert::Infallible;
 
 use verald::prelude::*;
@@ -11,13 +12,13 @@ use crate::channel::{
     AddressDrive, ReadyDrive, ResponseSample, WriteDataDrive, address_drive, channel,
     read_response_sample, write_data_drive, write_response_sample,
 };
-use crate::config::{Config, Context};
-use crate::monitor::Monitor;
-use crate::payload::{ResponseStore, end_unfinished};
-use crate::transaction::{
-    EventKind, Transaction, TransactionHandle, begin_address, begin_response, begin_write_data,
+use crate::config::{AxiConfig, AxiContext};
+use crate::item::{
+    AxiEventKind, AxiItem, AxiItemHandle, begin_address, begin_response, begin_write_data,
     end_address, end_response, end_write_data,
 };
+use crate::monitor::AxiMonitor;
+use crate::payload::{ResponseStore, end_unfinished};
 
 #[clocking]
 struct AwCb {
@@ -75,7 +76,7 @@ impl ReadyDrive for BCb {
         self.axi.bready = ready;
     }
 
-    fn default_ready(config: &Config) -> bool {
+    fn default_ready(config: &AxiConfig) -> bool {
         config.default_bready.get()
     }
 }
@@ -85,16 +86,16 @@ impl ReadyDrive for RCb {
         self.axi.rready = ready;
     }
 
-    fn default_ready(config: &Config) -> bool {
+    fn default_ready(config: &AxiConfig) -> bool {
         config.default_rready.get()
     }
 }
 
 /// The items between the driver's threads.
 struct Queues {
-    aw: Fifo<TransactionHandle>,
-    w: Fifo<TransactionHandle>,
-    ar: Fifo<TransactionHandle>,
+    aw: Fifo<AxiItemHandle>,
+    w: Fifo<AxiItemHandle>,
+    ar: Fifo<AxiItemHandle>,
     write_responses: ResponseStore,
     read_responses: ResponseStore,
 }
@@ -112,14 +113,27 @@ impl Default for Queues {
 }
 
 impl Queues {
-    fn clear(&self) {
+    /// Empties the queues at a reset, ending the items in flight; an item
+    /// asking for its response has it dropped (`drop_response`), so its
+    /// sequence's `get_response` returns an error rather than waiting on.
+    fn clear(&self, port: &SeqItemPort<AxiItem>) -> Result<(), TestError> {
+        let mut items = Vec::new();
         for fifo in [&self.aw, &self.w, &self.ar] {
             while let Some(item) = fifo.try_get() {
                 end_unfinished(&item);
+                items.push(item);
             }
         }
-        self.write_responses.clear();
-        self.read_responses.clear();
+        items.extend(self.write_responses.clear());
+        items.extend(self.read_responses.clear());
+        // A write may be in more than one queue.
+        let mut dropped = HashSet::new();
+        for item in items {
+            if item.borrow().need_response && dropped.insert(item.transaction_id()) {
+                port.drop_response(&item)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -129,11 +143,11 @@ impl Queues {
 /// responses are matched by ID. An item asking for its response
 /// (`need_response`) gets it back (`put_response`) at its response's end.
 #[component(driver)]
-pub struct MasterDriver {
+pub struct AxiMasterDriver {
     #[context]
-    context: Context,
+    context: AxiContext,
     #[seq_item_port]
-    port: SeqItemPort<Transaction>,
+    port: SeqItemPort<AxiItem>,
     areset: Reset,
     aw: AwCb,
     w: WCb,
@@ -144,15 +158,15 @@ pub struct MasterDriver {
 }
 
 #[component(driver)]
-impl Component for MasterDriver {
-    type Context = Context;
+impl Component for AxiMasterDriver {
+    type Context = AxiContext;
 
-    fn build(scope: &Scope, context: Context) -> Result<Self, TestError> {
+    fn build(scope: &Scope, context: AxiContext) -> Result<Self, TestError> {
         let path = context.config().driver_if;
         let aclk = format!("{path}.aclk");
         let aclk = Some(aclk.as_str());
         let axi = Some(path);
-        Ok(MasterDriver {
+        Ok(AxiMasterDriver {
             port: SeqItemPort::new(),
             areset: scope.reset(&format!("{path}.areset"))?,
             aw: scope.clocking_with(AwCbPaths {
@@ -189,7 +203,7 @@ impl Component for MasterDriver {
         let run_context: &RunContext = run_context;
         let areset = self.areset;
         let never: Result<Infallible, TestError> =
-            run_with_reset(areset, self, MasterDriver::reset, async |d| {
+            run_with_reset(areset, self, AxiMasterDriver::reset, async |d| {
                 let config = d.context.config();
                 let q = &d.queues;
                 fork_scope(async |scope| {
@@ -220,11 +234,13 @@ impl Component for MasterDriver {
     }
 }
 
-impl MasterDriver {
-    /// At a reset: the items in flight are ended and dropped, the valids
-    /// low and the readies at rest.
+impl AxiMasterDriver {
+    /// At a reset: the items in flight are ended and dropped (their
+    /// responses too), the valids low and the readies at rest.
     fn reset(&mut self) {
-        self.queues.clear();
+        self.queues
+            .clear(&self.port)
+            .expect("the driver's port is connected");
         let config = self.context.config();
         self.aw.init();
         self.w.init();
@@ -237,7 +253,7 @@ impl MasterDriver {
 }
 
 /// Takes each item as it comes and hands it to the channels.
-async fn receive_thread(port: &SeqItemPort<Transaction>, q: &Queues) {
+async fn receive_thread(port: &SeqItemPort<AxiItem>, q: &Queues) {
     loop {
         // The agent connects the port: neither fails.
         let item = port
@@ -260,8 +276,8 @@ async fn receive_thread(port: &SeqItemPort<Transaction>, q: &Queues) {
 /// slave accepts it.
 async fn address_thread<C: AddressDrive>(
     cb: &mut C,
-    queue: &Fifo<TransactionHandle>,
-    config: &Config,
+    queue: &Fifo<AxiItemHandle>,
+    config: &AxiConfig,
 ) {
     loop {
         let item = queue.get().await;
@@ -279,8 +295,8 @@ async fn address_thread<C: AddressDrive>(
 /// accepts it.
 async fn write_data_thread<C: WriteDataDrive>(
     cb: &mut C,
-    queue: &Fifo<TransactionHandle>,
-    config: &Config,
+    queue: &Fifo<AxiItemHandle>,
+    config: &AxiConfig,
 ) {
     loop {
         let item = queue.get().await;
@@ -311,8 +327,8 @@ async fn write_data_thread<C: WriteDataDrive>(
 async fn response_thread<C: ResponseSample + ReadyDrive>(
     cb: &mut C,
     store: &ResponseStore,
-    port: &SeqItemPort<Transaction>,
-    config: &Config,
+    port: &SeqItemPort<AxiItem>,
+    config: &AxiConfig,
     run_context: &RunContext,
 ) {
     let mut current: Option<u32> = None;
@@ -326,7 +342,7 @@ async fn response_thread<C: ResponseSample + ReadyDrive>(
                 continue;
             };
             current = Some(id);
-            if !item.is_on(EventKind::ResponseBegin) {
+            if !item.is_on(AxiEventKind::ResponseBegin) {
                 begin_response(&item);
             }
         }
@@ -360,8 +376,8 @@ async fn response_thread<C: ResponseSample + ReadyDrive>(
 fn sample<C: ResponseSample>(
     cb: &C,
     store: &ResponseStore,
-    port: &SeqItemPort<Transaction>,
-    config: &Config,
+    port: &SeqItemPort<AxiItem>,
+    config: &AxiConfig,
     id: u32,
 ) -> bool {
     let Some(item) = store.store(id, cb.response(), cb.data(), cb.last(config)) else {
@@ -376,12 +392,12 @@ fn sample<C: ResponseSample>(
     false
 }
 
-#[component(sequencer(item = Transaction))]
-pub struct MasterSequencer {
+#[component(sequencer(item = AxiItem))]
+pub struct AxiMasterSequencer {
     #[context]
-    context: Context,
+    context: AxiContext,
 }
 
 /// The master agent: a monitor, and when active a sequencer and a driver.
-#[component(agent(monitor = Monitor, sequencer = MasterSequencer, driver = MasterDriver))]
-pub struct MasterAgent {}
+#[component(agent(monitor = AxiMonitor, sequencer = AxiMasterSequencer, driver = AxiMasterDriver))]
+pub struct AxiMasterAgent {}

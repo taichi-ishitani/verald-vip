@@ -24,7 +24,7 @@ common/          verald-vip-common: parts with no interface of their own
 axi/             the Veryl project `verald_axi` and its Rust crate `verald-axi`
   Veryl.toml     [properties] (the widths), [[exports]] (the crate)
   src/           Veryl and Rust side by side
-examples/axi/    a testbench of the VIP (master and slave connected, later)
+examples/axi/    a testbench of the VIP (master and slave connected)
 ```
 
 - A VIP is a Veryl project with its Rust crate as an `[[exports]]`
@@ -209,7 +209,7 @@ To be designed in detail at each step; the outline:
 - The master agent: a driver running the five channels with `join`,
   outstanding requests counted by a `Semaphore`, responses matched by ID,
   write data allowed before its address; a monitor; a sequencer; the
-  access sequence; a proxy (`MasterBfm`) for tests calling write and
+  access sequence; a proxy (`AxiMasterBfm`) for tests calling write and
   read as tasks.
 - The slave agent: a reactive agent, answered by a default sequence over a
   `Memory`; a driver handling the ordering, the interleaving and the
@@ -221,7 +221,7 @@ To be designed in detail at each step; the outline:
 
 ### The configuration
 
-`Config` (`axi/src/config.rs`) holds tvip's settings:
+`AxiConfig` (`axi/src/config.rs`) holds tvip's settings:
 
 - `driver_if` and `monitor_if`, the paths the test module registered
   the modports under (`tb.set_modport`), in place of tvip's virtual
@@ -233,9 +233,9 @@ To be designed in detail at each step; the outline:
 - The delays as `Knob<DelayConfig>`, the readies at rest as `Knob<bool>`,
   so that a test changes them while it runs.
 - `default_sequence`, the slave sequencer's default sequence
-  (`SlaveDefaultSequence` by default).
+  (`AxiSlaveDefaultSequence` by default).
 
-The context (`Context`) is the configuration with a `Status`, as tvip's
+The context (`AxiContext`) is the configuration with a `AxiStatus`, as tvip's
 status: it holds the slave's `Memory`.
 
 It is not randomized, unlike tvip's: a test sets the values it wants,
@@ -245,15 +245,13 @@ beats, no QoS, in order). The default is AXI4 at the project's widths,
 bursts up to 256 beats, out of order, every response `OKAY`, no delays,
 the readies high at rest, and a slave answering every request.
 
-### The transaction
+### The item
 
-`Transaction` (`axi/src/transaction.rs`) is one item for the master and
-the slave, in place of tvip's item and its master's and slave's variants,
-randomized with the `Config` as its context
-(`#[randomize(context = Config)]`). It is named a transaction, as UVM's
-`uvm_transaction` under its sequence items, rather than `Item`: its
-handle's alias, which `#[sequence_item]` makes (`TransactionHandle`),
-would otherwise be `ItemHandle`, Verald's own type. Its fields:
+`AxiItem` (`axi/src/item.rs`) is one item for the master and the slave,
+in place of tvip's item and its master's and slave's variants,
+randomized with the `AxiConfig` as its context
+(`#[randomize(context = AxiConfig)]`); `#[sequence_item]` makes its
+handle's alias, `AxiItemHandle`. Its fields:
 
 - The request: `access_type` (`Write`, `Read`), `id`, `address`,
   `burst_length` (beats, 1 to 256), `burst_size`, `burst_type`,
@@ -274,9 +272,9 @@ read of 256 beats of 1024 bits takes about 10 ms (release), against 0.6
 s or no solution in 10 s without it.
 
 The begin and end of each channel are the item's events
-(`EventKind::AddressBegin`, .., `ResponseEnd`), held by its handle with
+(`AxiEventKind::AddressBegin`, .., `ResponseEnd`), held by its handle with
 their times (Verald's item events, keyed by an enum): a sequence waits
-with `item.event(EventKind::ResponseEnd).wait_on().await` and reads
+with `item.event(AxiEventKind::ResponseEnd).wait_on().await` and reads
 `item.time(..)`. As tvip's `begin_tr` / `end_tr`, `Transfer::Begin` is
 triggered at the first channel's begin (the address's, or a write's data
 before it) and `Transfer::End` at the response's end.
@@ -291,8 +289,8 @@ constraints with `rand_off` / `constraint_off`:
   slave's delays to the request the item holds, the data for a read
   only; `need_response` softly true.
 
-The memory type is an enum (`MemoryType`, AXI's twelve types) carrying
-the cache bits: `encode` / `decode` by access, `Transaction::cache` /
+The memory type is an enum (`AxiMemoryType`, AXI's twelve types) carrying
+the cache bits: `encode` / `decode` by access, `AxiItem::cache` /
 `set_cache`. The table follows the AXI specification; tvip encodes
 write-back no-allocate's `AWCACHE` as `1110`, which the specification
 gives as `0111`, and is not followed there. AXI4-Lite has no cache
@@ -300,7 +298,13 @@ bits: its memory type is `DeviceNonBufferable` and `cache()` is 0.
 
 The enums of `axi_pkg` (`BurstSize`, `BurstType`, `Response`) are made
 random with `verald::random::impl_rand_enum!`, the Rust ones
-(`AccessType`, `MemoryType`) with `#[derive(RandEnum)]`.
+(`AxiAccessType`, `AxiMemoryType`) with `#[derive(RandEnum)]`. The
+former are used by aliases (`AxiBurstSize`, `AxiBurstType`,
+`AxiResponse`), named as the VIP's other types.
+
+The VIP's types are prefixed with `Axi` (`AxiItem`, `AxiConfig`,
+`AxiMasterAgent`, ..), so that a test using several VIPs, or Verald's
+own types (`ItemHandle`), meets no clash of names.
 
 ### The monitor and the master agent
 
@@ -327,7 +331,10 @@ blocks (`channel.rs`) rather than through a flag and virtual functions.
   otherwise leave the valid high until its next tick.
 - Under `run_with_reset`: at a reset the queues are emptied, the items in
   flight ended (`Transfer::End`), and the driver's valids low and readies
-  at rest.
+  at rest. An item in flight asking for its response has it dropped
+  (`drop_response`): its sequence's `get_response` (and `access`)
+  returns an error, where tvip's waits on. The items not yet taken stay
+  in the sequencer, driven after the reset.
 - The responses are matched to the requests by ID, the oldest first
   (`payload.rs`, tvip's payload store); a burst's beats may be
   interleaved with others of other IDs. A response of no request is a
@@ -352,8 +359,8 @@ it goes low for the delay after each beat, at rest low, high for one beat
 after the delay. An item asking for its response (`need_response`) gets
 it back with `put_response` at its response's end.
 
-The sequencer is `MasterSequencer`, the agent `MasterAgent` (a monitor,
-and when `active` a sequencer and a driver; `Config::active`, true by
+The sequencer is `AxiMasterSequencer`, the agent `AxiMasterAgent` (a monitor,
+and when `active` a sequencer and a driver; `AxiConfig::active`, true by
 default). tvip's sequencers also take the monitor's ports into item
 waiters (an item by ID), for sequences waiting for the bus's items; the
 slave takes its requests through the reactive agent's request FIFO
@@ -367,43 +374,49 @@ driven.
 
 ### The master's sequences
 
-`master_sequence.rs`: the base `MasterSeqBase`, the protocol's methods in
-`MasterSequence` (for any sequence on the sequencer), and `MasterBfm`, the
+`master_sequence.rs`: the base `AxiMasterSeqBase`, the protocol's methods in
+`AxiMasterSequence` (for any sequence on the sequencer), and `AxiMasterBfm`, the
 proxy a test calls them on:
 
 - `access(item)`: sends a request (randomized in `request_mode`) with
   `need_response` and returns its response, as tvip's access sequence.
+- `send(item)`: sends a request without waiting, and returns its handle,
+  into which the driver puts the response; its end is `Transfer::End`
+  (`item.end_event().wait_on().await`).
 - `write(address, data)` and `read(address, beats)`: an incrementing burst
   of full-width beats, every byte written, the rest (ID, delays, ..)
   random under the configuration.
 
 ### The slave agent
 
-`SlaveAgent` (`slave_agent.rs`) is a reactive agent (`#[component(agent(
-reactive, ..))]`) over the same `Monitor`: the monitor's requests, at
-their addresses' begin, go to `SlaveSequencer`'s request FIFO, and a
+`AxiSlaveAgent` (`slave_agent.rs`) is a reactive agent (`#[component(agent(
+reactive, ..))]`) over the same `AxiMonitor`: the monitor's requests, at
+their addresses' begin, go to `AxiSlaveSequencer`'s request FIFO, and a
 sequence answers each.
 
-- The sequencer's item is the request's `TransactionHandle` itself (its
+- The sequencer's item is the request's `AxiItemHandle` itself (its
   `item` and `request` are both the handle): a sequence takes the
   monitor's item (`get_request`), randomizes the response in it
   (`response_mode`, no borrow held across an `.await`) and sends the
   same handle to the driver. The driver, the monitor and the sequence
   share one item, whose events are the monitor's: the driver triggers
   none.
-- The slave's protocol is `SlaveSequence` (on `SlaveSeqBase`):
+- The slave's protocol is `AxiSlaveSequence` (on `AxiSlaveSeqBase`):
   `randomize_response`, `read_memory` (a read's beats that the memory
   holds, the others keeping their random data) and `respond`.
-  `SlaveDefaultSequence` does the three for each request; tvip's virtual
+  `AxiSlaveDefaultSequence` does the three for each request; tvip's virtual
   hooks (`get_response_status`, the delays, ..) have no counterpart: a
   test wanting other answers writes its own sequence with the trait's
   methods, or sets the configuration.
-- The agent's `post_build` makes the memory at the configuration's data
-  width, unless the test set one in the status, and writes into it each
-  write at its request's end (the monitor's `request_item_port`), in
-  place of tvip's data monitor.
+- The agent's `post_build` adds a data monitor (`AxiSlaveDataMonitor`,
+  tvip's slave data monitor), a passive subscriber on the monitor's
+  `request_item_port`: it makes the memory at its build at the
+  configuration's data width, unless the test set one in the status, and
+  writes into it each write at its request's end. The monitor gives the
+  reads too, which it skips (tvip's is connected to its write monitor
+  alone).
 
-The driver (`SlaveDriver`) takes the items as they come, as the master's,
+The driver (`AxiSlaveDriver`) takes the items as they come, as the master's,
 and runs eight threads:
 
 - Three ready threads (AW, W, AR), from queues of the items' ready
@@ -413,10 +426,17 @@ and runs eight threads:
   that item's delay is skipped when it comes (tvip's).
 - Two start delay threads (write, read), one each rather than one per
   item as tvip's: the items wait in a queue per response queue (their ID
-  out of order, one queue in order), and only each queue's first counts
-  its delay down, an edge at a time from its request's end (address, and
-  a write's data); at 0 it may start, and the next begins counting. No
-  allocation per item, and the work per edge is the queues' firsts.
+  out of order, one queue in order), and each counts its delay down, an
+  edge at a time from its request's end (address, and a write's data),
+  at once with the others. A queue's first starts when its delay is out,
+  and the next as soon as it is first with its delay out, so the
+  responses keep their queue's order: a response starts at its request's
+  end plus its delay, or at the start of the one before it, the later.
+  tvip counts a queue's delays one after another (the next begins when
+  the one before has started), which piles the delays up behind each
+  other; the start delay stands for the slave's work on a request (a
+  memory's read), which a slave does for its requests in parallel. No
+  allocation per item, and the work per edge is the items waiting.
 - Two response threads (B, R), as tvip's: the first of each queue becomes
   active within the outstanding limit; one active response is chosen
   (out of order, each in turn at even odds; in order, the oldest) and
@@ -426,6 +446,52 @@ and runs eight threads:
 At a reset the queues are emptied (the monitor ends the items), the
 readies at rest and the valids low. An item the sequence sends after a
 reset ended it is dropped.
+
+### The example
+
+`examples/axi` follows tvip's sample. The test module has two buses, the
+master agent's and the slave agent's, joined by `axi_delay`, a port of
+tvip's sample delay: each channel through 8 register stages when
+enabled, straight through otherwise. The test module reads which
+channels are delayed from runtime arguments, one flag each
+(`WRITE_ADDRESS_DELAY`, `WRITE_DATA_DELAY`, `WRITE_RESPONSE_DELAY`,
+`READ_ADDRESS_DELAY`, `READ_RESPONSE_DELAY`, as tvip's plusargs), with
+`$tb::runtime_args`. Its `Makefile` runs the tests one after another, or
+one by name, with the delayed channels (`DELAY`, or `all`), a seed
+(`SEED`) and a waveform (`WAVE=on`/`off`), as Verald's regblock example.
+
+One test, `AxiTest`, starts `WriteReadSequence`, tvip's sample sequence:
+20 writes then their reads; 20 writes and reads back in parallel by
+`access`; the same by items, half asking for their responses and half
+waiting for their ends. Each parallel access is a child sequence,
+`WriteReadAccess`, started from the parent on the same sequencer, with a
+region of its own (the address's top 16 bits). The bytes a write's
+strobes wrote are compared with those read, and a mismatch is reported
+by the sequence itself, through the `RunContext` its `body` is given.
+The example drives the master by sequences and items only, not by
+`AxiMasterBfm`. Its variations are specs, registered as tests and chosen at
+run time (`VERALD_TESTNAME`), as tvip's tests are its configuration's
+switches:
+
+| Test | Spec |
+|---|---|
+| `WriteRead` | none: in order, no delays |
+| `RequestDelay` | the master's start and write data delays |
+| `ResponseDelay` | the slave's start and beat delays |
+| `ReadyDelay` | the readies' delays, both sides |
+| `OutOfOrderResponse` | out-of-order responses, 2 to 5 outstanding |
+| `ReadInterleave` | the same, read responses interleaved |
+| `WvalidPrecedingAwvalid` | `ReadyDelay`'s, bursts of at most 8 beats, the master's start delay 8 to 16 |
+
+tvip's `wvalid_preceding_awvalid` holds the write address back on the
+bus (`WRITE_ADDRESS_DELAY`), which brings the data first only after an
+idle bus: the addresses run ahead of long bursts' data, so only a few of
+the 60 writes had their data first, hardly more with 32 stages. The
+master's own pace does it for every write instead: an address every 8 to
+16 cycles, against bursts of at most 8 beats, keeps the data ahead (every
+write, with or without the bus's delay). The delays are tvip's sample's:
+0 to 10 cycles, zero, short and long weighted 6, 3 and 1; the slave
+answers with each response by tvip's weights (6, 2, 1, 1).
 
 ## Steps
 
@@ -439,5 +505,5 @@ reset ended it is dropped.
    master and a slave connected, writing and reading back. Done.
 6. Delays, out-of-order responses, interleaving; tvip-axi's sample tests
    (ready_delay, request_delay, response_delay, out_of_order_response,
-   read_interleave, wvalid_preceding_awvalid) as tests or specs.
+   read_interleave, wvalid_preceding_awvalid) as specs. Done.
 7. The assertions.

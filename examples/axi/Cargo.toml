@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 [dependencies]
 verald = { git = "https://github.com/taichi-ishitani/verald" }
 verald-axi = { path = "../../axi" }
+verald-vip-common = { path = "../../common" }
 # The component derives refer to `::veryl_component`; the same version as
 # Verald's.
 # Unreleased Veryl: veryl-lang/veryl#3809 (`Enum`), as Verald depends on it

@@ -1,5 +1,6 @@
-//! The slave agent: its driver, sequencer and agent, as tvip's slave
-//! driver (its write and read sub-drivers in one), sequencer and agent.
+//! The slave agent: its driver, sequencer, data monitor and agent, as
+//! tvip's slave driver (its write and read sub-drivers in one), sequencer,
+//! data monitor and agent.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
@@ -10,12 +11,13 @@ use verald::random::{urandom, urandom_range};
 use verald::tb::runtime::{fork_scope, run_with_reset};
 use verald_vip_common::{DelayConfig, Memory, resize};
 
+use crate::AxiResponse;
 use crate::axi_if;
-use crate::axi_pkg::{self, Response};
+use crate::axi_pkg;
 use crate::channel::{AcceptDrive, ResponseDrive, channel};
-use crate::config::{Config, Context, Ordering};
-use crate::monitor::Monitor;
-use crate::transaction::{Transaction, TransactionHandle, burst_bytes, request_ended};
+use crate::config::{AxiConfig, AxiContext, AxiOrdering};
+use crate::item::{AxiItem, AxiItemHandle, burst_bytes, request_ended};
+use crate::monitor::AxiMonitor;
 
 #[clocking]
 struct AwCb {
@@ -71,11 +73,11 @@ macro_rules! accept_drive {
                 self.axi.$ready = ready;
             }
 
-            fn default_ready(config: &Config) -> bool {
+            fn default_ready(config: &AxiConfig) -> bool {
                 config.$default.get()
             }
 
-            fn ready_delay(config: &Config) -> DelayConfig {
+            fn ready_delay(config: &AxiConfig) -> DelayConfig {
                 config.$delay.get()
             }
         }
@@ -87,12 +89,12 @@ accept_drive!(WCb, wvalid, wready, default_wready, wready_delay);
 accept_drive!(ArCb, arvalid, arready, default_arready, arready_delay);
 
 impl ResponseDrive for BCb {
-    fn drive_beat(&mut self, beat: Option<(&Transaction, usize)>, _config: &Config) {
+    fn drive_beat(&mut self, beat: Option<(&AxiItem, usize)>, _config: &AxiConfig) {
         let b = &mut self.axi;
         b.bvalid = beat.is_some();
         if let Some((item, _)) = beat {
             b.bid = resize(&item.id, axi_pkg::ID_WIDTH);
-            b.bresp = item.response.first().copied().unwrap_or(Response::Okay);
+            b.bresp = item.response.first().copied().unwrap_or(AxiResponse::Okay);
         }
         self.drive();
     }
@@ -103,12 +105,16 @@ impl ResponseDrive for BCb {
 }
 
 impl ResponseDrive for RCb {
-    fn drive_beat(&mut self, beat: Option<(&Transaction, usize)>, _config: &Config) {
+    fn drive_beat(&mut self, beat: Option<(&AxiItem, usize)>, _config: &AxiConfig) {
         let r = &mut self.axi;
         r.rvalid = beat.is_some();
         if let Some((item, beat)) = beat {
             r.rid = resize(&item.id, axi_pkg::ID_WIDTH);
-            r.rresp = item.response.get(beat).copied().unwrap_or(Response::Okay);
+            r.rresp = item
+                .response
+                .get(beat)
+                .copied()
+                .unwrap_or(AxiResponse::Okay);
             if let Some(data) = item.data.get(beat) {
                 r.rdata = resize(data, axi_pkg::DATA_WIDTH);
             }
@@ -159,8 +165,8 @@ impl ReadyDelays {
 /// queue they go in (their ID, or one queue in order).
 #[derive(Default)]
 struct Side {
-    taken: Fifo<TransactionHandle>,
-    started: Fifo<(u32, TransactionHandle)>,
+    taken: Fifo<AxiItemHandle>,
+    started: Fifo<(u32, AxiItemHandle)>,
 }
 
 impl Side {
@@ -198,11 +204,11 @@ impl Queues {
 /// it allows. The items' events are the monitor's, which watches the same
 /// bus: the driver triggers none.
 #[component(driver)]
-pub struct SlaveDriver {
+pub struct AxiSlaveDriver {
     #[context]
-    context: Context,
+    context: AxiContext,
     #[seq_item_port]
-    port: SeqItemPort<TransactionHandle>,
+    port: SeqItemPort<AxiItemHandle>,
     areset: Reset,
     aclk: Clock,
     aw: AwCb,
@@ -214,10 +220,10 @@ pub struct SlaveDriver {
 }
 
 #[component(driver)]
-impl Component for SlaveDriver {
-    type Context = Context;
+impl Component for AxiSlaveDriver {
+    type Context = AxiContext;
 
-    fn build(scope: &Scope, context: Context) -> Result<Self, TestError> {
+    fn build(scope: &Scope, context: AxiContext) -> Result<Self, TestError> {
         let path = context.config().driver_if;
         let aclk = format!("{path}.aclk");
         let aclk = Some(aclk.as_str());
@@ -227,7 +233,7 @@ impl Component for SlaveDriver {
             axi,
             ..Default::default()
         })?;
-        Ok(SlaveDriver {
+        Ok(AxiSlaveDriver {
             port: SeqItemPort::new(),
             areset: scope.reset(&format!("{path}.areset"))?,
             aclk: aw.aclk,
@@ -260,7 +266,7 @@ impl Component for SlaveDriver {
     async fn run(&mut self, _run_context: &mut RunContext) -> Result<(), TestError> {
         let areset = self.areset;
         let never: Result<Infallible, TestError> =
-            run_with_reset(areset, self, SlaveDriver::reset, async |d| {
+            run_with_reset(areset, self, AxiSlaveDriver::reset, async |d| {
                 let config = d.context.config();
                 let q = &d.queues;
                 let aclk = d.aclk;
@@ -282,7 +288,7 @@ impl Component for SlaveDriver {
     }
 }
 
-impl SlaveDriver {
+impl AxiSlaveDriver {
     /// At a reset: the items in flight are dropped (the monitor ends them),
     /// the valids low and the readies at rest.
     fn reset(&mut self) {
@@ -301,7 +307,7 @@ impl SlaveDriver {
 
 /// Takes each item as it comes: its ready delays to the request channels,
 /// the item to its access's start delay.
-async fn receive_thread(port: &SeqItemPort<TransactionHandle>, q: &Queues) {
+async fn receive_thread(port: &SeqItemPort<AxiItemHandle>, q: &Queues) {
     loop {
         // The agent connects the port: neither fails.
         let item = port
@@ -333,7 +339,7 @@ async fn receive_thread(port: &SeqItemPort<TransactionHandle>, q: &Queues) {
 
 /// A request channel's ready: at rest high, it goes low for the delay after
 /// each valid; at rest low, it goes high for one cycle after the delay.
-async fn ready_thread<C: AcceptDrive>(cb: &mut C, delays: &ReadyDelays, config: &Config) {
+async fn ready_thread<C: AcceptDrive>(cb: &mut C, delays: &ReadyDelays, config: &AxiConfig) {
     loop {
         cb.wait_valid().await;
         let delay = delays.next(|| C::ready_delay(config));
@@ -353,11 +359,13 @@ async fn ready_thread<C: AcceptDrive>(cb: &mut C, delays: &ReadyDelays, config: 
 }
 
 /// The start delays of an access's responses, in one thread: the items wait
-/// in a queue per response queue, and only each queue's first counts its
-/// delay down, an edge at a time from its request's end. At 0 it may start,
-/// and the next in its queue begins counting.
-async fn start_delay_thread(aclk: Clock, side: &Side, config: &Config) {
-    let mut waiting: BTreeMap<u32, VecDeque<(TransactionHandle, u32)>> = BTreeMap::new();
+/// in a queue per response queue, and each counts its delay down, an edge
+/// at a time from its request's end, at once with the others, as a slave
+/// processes its requests in parallel. A queue's first starts at 0, and the
+/// next in its queue as soon as it is first with its delay out: the
+/// responses keep their queue's order.
+async fn start_delay_thread(aclk: Clock, side: &Side, config: &AxiConfig) {
+    let mut waiting: BTreeMap<u32, VecDeque<(AxiItemHandle, u32)>> = BTreeMap::new();
     loop {
         if waiting.is_empty() {
             side.taken.peek().await;
@@ -370,16 +378,18 @@ async fn start_delay_thread(aclk: Clock, side: &Side, config: &Config) {
             waiting.entry(queue).or_default().push_back((item, delay));
         }
         for (&queue, items) in &mut waiting {
-            while let Some((item, left)) = items.front_mut() {
-                if !request_ended(item) {
-                    break;
-                }
-                if *left > 0 {
-                    *left -= 1;
-                    break;
-                }
+            // The firsts whose delays are out start, in order.
+            while let Some((item, 0)) = items.front()
+                && request_ended(item)
+            {
                 let (item, _) = items.pop_front().expect("a first item");
                 side.started.push((queue, item));
+            }
+            // The others count down, each from its request's end.
+            for (item, left) in items.iter_mut() {
+                if *left > 0 && request_ended(item) {
+                    *left -= 1;
+                }
             }
         }
         waiting.retain(|_, items| !items.is_empty());
@@ -390,16 +400,16 @@ async fn start_delay_thread(aclk: Clock, side: &Side, config: &Config) {
 }
 
 /// The queue a response waits in: its ID, or one for all in order.
-fn queue_of(item: &Transaction, config: &Config) -> u32 {
+fn queue_of(item: &AxiItem, config: &AxiConfig) -> u32 {
     match config.response_ordering {
-        Ordering::OutOfOrder => item.id,
-        Ordering::InOrder => 0,
+        AxiOrdering::OutOfOrder => item.id,
+        AxiOrdering::InOrder => 0,
     }
 }
 
 /// A response being driven, and the beats it has driven.
 struct Active {
-    item: TransactionHandle,
+    item: AxiItemHandle,
     queue: u32,
     beat: usize,
 }
@@ -421,10 +431,10 @@ impl Active {
 /// part when interleaving), each after its delay.
 async fn response_thread<C: ResponseDrive>(
     cb: &mut C,
-    started: &Fifo<(u32, TransactionHandle)>,
-    config: &Config,
+    started: &Fifo<(u32, AxiItemHandle)>,
+    config: &AxiConfig,
 ) {
-    let mut queues: BTreeMap<u32, VecDeque<TransactionHandle>> = BTreeMap::new();
+    let mut queues: BTreeMap<u32, VecDeque<AxiItemHandle>> = BTreeMap::new();
     let mut active: Vec<Active> = Vec::new();
     loop {
         if active.is_empty() && queues.is_empty() {
@@ -474,8 +484,8 @@ async fn response_thread<C: ResponseDrive>(
 
 /// The active response to drive: out of order, each in turn taken at even
 /// odds (the first if none is), as tvip; in order, the oldest.
-fn select_response(active: usize, config: &Config) -> usize {
-    if config.response_ordering == Ordering::OutOfOrder {
+fn select_response(active: usize, config: &AxiConfig) -> usize {
+    if config.response_ordering == AxiOrdering::OutOfOrder {
         (0..active).find(|_| urandom() & 1 == 0).unwrap_or(0)
     } else {
         0
@@ -484,7 +494,7 @@ fn select_response(active: usize, config: &Config) -> usize {
 
 /// The beats to drive at once: the rest of the burst, or with interleaving
 /// a random number of them within the configuration's sizes.
-fn response_size(response: &Active, config: &Config) -> usize {
+fn response_size(response: &Active, config: &AxiConfig) -> usize {
     let remaining = response.beats() - response.beat;
     if remaining <= 1 || !config.enable_response_interleaving {
         return remaining;
@@ -502,14 +512,57 @@ fn response_size(response: &Active, config: &Config) -> usize {
     urandom_range(lo as u32, hi.max(lo) as u32) as usize
 }
 
+/// Writes each write into the slave's memory at its request's end, as
+/// tvip's slave data monitor; the memory is made at the build at the
+/// configuration's data width, unless the test set one in the status.
+#[component(subscriber)]
+pub struct AxiSlaveDataMonitor {
+    #[context]
+    context: AxiContext,
+}
+
+#[component(subscriber, passive)]
+impl Component for AxiSlaveDataMonitor {
+    type Context = AxiContext;
+
+    fn build(_scope: &Scope, context: AxiContext) -> Result<Self, TestError> {
+        {
+            let mut status = context.status_mut();
+            if status.memory.is_none() {
+                let bytes = context.config().strobe_width() as usize;
+                status.memory = Some(Memory::new(bytes));
+            }
+        }
+        Ok(AxiSlaveDataMonitor { context })
+    }
+}
+
+impl Subscriber<AxiItemHandle> for AxiSlaveDataMonitor {
+    type Id = ();
+
+    fn write(&mut self, (): (), item: &AxiItemHandle) {
+        let item = item.borrow();
+        // The monitor gives the reads too.
+        if !item.is_write() {
+            return;
+        }
+        let mut status = self.context.status_mut();
+        let memory = status.memory.as_mut().expect("made at the build");
+        let size = burst_bytes(item.burst_size);
+        for (beat, (data, &strobe)) in item.data.iter().zip(&item.strobe).enumerate() {
+            memory.put(data, strobe, size, item.address, beat);
+        }
+    }
+}
+
 #[component(sequencer(
-    item = TransactionHandle,
-    request = TransactionHandle,
+    item = AxiItemHandle,
+    request = AxiItemHandle,
     default_sequence = default_sequence
 ))]
-pub struct SlaveSequencer {
+pub struct AxiSlaveSequencer {
     #[context]
-    context: Context,
+    context: AxiContext,
 }
 
 /// The slave agent: a monitor, and when active a sequencer and a driver;
@@ -518,37 +571,19 @@ pub struct SlaveSequencer {
 /// which it makes at the configuration's data width if the test has not.
 #[component(agent(
     reactive,
-    monitor = Monitor,
-    sequencer = SlaveSequencer,
-    driver = SlaveDriver,
+    monitor = AxiMonitor,
+    sequencer = AxiSlaveSequencer,
+    driver = AxiSlaveDriver,
     post_build
 ))]
-pub struct SlaveAgent {}
+pub struct AxiSlaveAgent {}
 
-impl SlaveAgent {
-    fn post_build(&mut self, _scope: &Scope) -> Result<(), TestError> {
-        let context = self.context().clone();
-        {
-            let mut status = context.status_mut();
-            if status.memory.is_none() {
-                let bytes = context.config().strobe_width() as usize;
-                status.memory = Some(Memory::new(bytes));
-            }
-        }
-        self.monitor
-            .request_item_port()
-            .subscribe(move |item: &TransactionHandle| {
-                let item = item.borrow();
-                if !item.is_write() {
-                    return;
-                }
-                let mut status = context.status_mut();
-                let memory = status.memory.as_mut().expect("made at the build");
-                let size = burst_bytes(item.burst_size);
-                for (beat, (data, &strobe)) in item.data.iter().zip(&item.strobe).enumerate() {
-                    memory.put(data, strobe, size, item.address, beat);
-                }
-            });
+impl AxiSlaveAgent {
+    /// Adds the data monitor, given the requests the monitor sees.
+    fn post_build(&mut self, scope: &Scope) -> Result<(), TestError> {
+        let data_monitor =
+            scope.create_instance::<AxiSlaveDataMonitor>("data_monitor", self.context().clone())?;
+        self.monitor.request_item_port().connect(&data_monitor, ());
         Ok(())
     }
 }

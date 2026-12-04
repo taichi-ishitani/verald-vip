@@ -5,18 +5,18 @@ use std::collections::{HashMap, VecDeque};
 
 use veryl_component::num_bigint::BigUint;
 
-use crate::axi_pkg::Response;
-use crate::transaction::TransactionHandle;
+use crate::AxiResponse;
+use crate::item::AxiItemHandle;
 
 /// An item waiting for its response, and the beats it has had.
 pub(crate) struct Payload {
-    pub item: TransactionHandle,
-    responses: Vec<Response>,
+    pub item: AxiItemHandle,
+    responses: Vec<AxiResponse>,
     data: Vec<BigUint>,
 }
 
 impl Payload {
-    pub fn new(item: TransactionHandle) -> Self {
+    pub fn new(item: AxiItemHandle) -> Self {
         Payload {
             item,
             responses: Vec::new(),
@@ -30,7 +30,7 @@ impl Payload {
     }
 
     /// Stores a beat: its response, and a read's data.
-    pub fn store(&mut self, response: Response, data: Option<BigUint>) {
+    pub fn store(&mut self, response: AxiResponse, data: Option<BigUint>) {
         self.responses.push(response);
         if let Some(data) = data {
             self.data.push(data);
@@ -38,7 +38,7 @@ impl Payload {
     }
 
     /// Puts the beats into the item.
-    pub fn pack(self) -> TransactionHandle {
+    pub fn pack(self) -> AxiItemHandle {
         {
             let mut item = self.item.borrow_mut();
             item.response = self.responses;
@@ -57,7 +57,7 @@ pub(crate) struct ResponseStore {
 }
 
 impl ResponseStore {
-    pub fn push(&self, item: TransactionHandle) {
+    pub fn push(&self, item: AxiItemHandle) {
         let id = item.borrow().id;
         self.by_id
             .borrow_mut()
@@ -67,7 +67,7 @@ impl ResponseStore {
     }
 
     /// The oldest item waiting with `id`.
-    pub fn front(&self, id: u32) -> Option<TransactionHandle> {
+    pub fn front(&self, id: u32) -> Option<AxiItemHandle> {
         let by_id = self.by_id.borrow();
         by_id.get(&id)?.front().map(|p| p.item.clone())
     }
@@ -86,10 +86,10 @@ impl ResponseStore {
     pub fn store(
         &self,
         id: u32,
-        response: Response,
+        response: AxiResponse,
         data: Option<BigUint>,
         last: bool,
-    ) -> Option<TransactionHandle> {
+    ) -> Option<AxiItemHandle> {
         let mut by_id = self.by_id.borrow_mut();
         let queue = by_id.get_mut(&id)?;
         queue.front_mut()?.store(response, data);
@@ -100,18 +100,22 @@ impl ResponseStore {
         }
     }
 
-    /// Empties the store at a reset, ending the items left.
-    pub fn clear(&self) {
+    /// Empties the store at a reset, ending the items left, which it
+    /// returns.
+    pub fn clear(&self) -> Vec<AxiItemHandle> {
+        let mut items = Vec::new();
         for (_, queue) in self.by_id.borrow_mut().drain() {
             for payload in queue {
                 end_unfinished(&payload.item);
+                items.push(payload.item);
             }
         }
+        items
     }
 }
 
 /// Ends an item a reset cut short, as tvip's `end_tr` at a reset.
-pub(crate) fn end_unfinished(item: &TransactionHandle) {
+pub(crate) fn end_unfinished(item: &AxiItemHandle) {
     if !item.ended() {
         item.mark_end();
     }
