@@ -10,9 +10,10 @@ verald = { git = "https://github.com/taichi-ishitani/verald" }
 verald-vip-common = { path = "../common" }
 # `import!` and `#[modport]` (the component SDK's) name it in the code they
 # generate; the same version as Verald's.
-# Unreleased Veryl: veryl-lang/veryl#3809 (`Enum`), at its merge commit as
-# Verald's, until a release has it; the examples run with `veryl +nightly`.
-veryl-component = { git = "https://github.com/veryl-lang/veryl", rev = "b2f5a05" }
+# Unreleased Veryl: veryl-lang/veryl#3815 (`Packed` for `bnum`'s integers),
+# at its branch's commit as Verald's, until a release has it; the examples
+# run with `veryl +local`, built from that commit.
+veryl-component = { git = "https://github.com/taichi-ishitani/veryl", rev = "1b7004e" }
 
 # Standalone package.
 [workspace]

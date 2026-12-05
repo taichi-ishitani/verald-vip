@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
+use verald::bnum::types::U1024;
 use verald::random::urandom;
-use veryl_component::num_bigint::BigUint;
 
 /// The bytes of a line: as many as the widest bus's (1024 bits). A beat
 /// never crosses a line: it starts aligned to its size, which is at most
@@ -14,14 +14,14 @@ const LINE_BYTES: usize = 128;
 #[derive(Clone, Debug)]
 pub enum DefaultData {
     /// The byte of this value on the byte's lane (the default: 0).
-    Value(BigUint),
+    Value(U1024),
     /// A random byte at each read (tvip's `default_data` left unknown).
     Random,
 }
 
 impl Default for DefaultData {
     fn default() -> Self {
-        DefaultData::Value(BigUint::ZERO)
+        DefaultData::Value(U1024::MIN)
     }
 }
 
@@ -82,14 +82,7 @@ impl Memory {
 
     /// Writes a beat: the bytes of `data` on the beat's lanes, where
     /// `strobe` is set.
-    pub fn put(
-        &mut self,
-        data: &BigUint,
-        strobe: u128,
-        burst_size: usize,
-        base: u64,
-        index: usize,
-    ) {
+    pub fn put(&mut self, data: &U1024, strobe: u128, burst_size: usize, base: u64, index: usize) {
         let start = self.start_address(burst_size, base, index);
         let (key, offset) = split(start);
         // The beat's lanes: `burst_size` bytes from the start's, within the
@@ -114,7 +107,7 @@ impl Memory {
     }
 
     /// Reads a beat: its bytes on their lanes, the other lanes 0.
-    pub fn get(&self, burst_size: usize, base: u64, index: usize) -> BigUint {
+    pub fn get(&self, burst_size: usize, base: u64, index: usize) -> U1024 {
         let start = self.start_address(burst_size, base, index);
         let (key, offset) = split(start);
         let line = self.lines.get(&key);
@@ -126,7 +119,8 @@ impl Memory {
                 _ => self.default_byte(lane),
             };
         }
-        BigUint::from_bytes_le(&data[..self.byte_width])
+        // The lanes beyond the bus's bytes stay 0.
+        U1024::from_le_bytes(data)
     }
 
     /// Whether any byte of a beat has been written.
@@ -171,21 +165,18 @@ fn split(address: u64) -> (u64, usize) {
     )
 }
 
-/// The low 128 bytes of `value`, least significant first.
-fn to_bytes(value: &BigUint) -> [u8; LINE_BYTES] {
-    let mut bytes = [0; LINE_BYTES];
-    for (i, digit) in value.iter_u64_digits().take(LINE_BYTES / 8).enumerate() {
-        bytes[8 * i..8 * i + 8].copy_from_slice(&digit.to_le_bytes());
-    }
-    bytes
+/// The 128 bytes of `value`, least significant first.
+fn to_bytes(value: &U1024) -> [u8; LINE_BYTES] {
+    value.to_le_bytes()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use verald::bnum::cast::As;
 
-    fn big(value: u128) -> BigUint {
-        BigUint::from(value)
+    fn big(value: u128) -> U1024 {
+        value.as_()
     }
 
     #[test]
@@ -223,7 +214,7 @@ mod tests {
     #[test]
     fn crossing_lines() {
         let mut memory = Memory::new(128);
-        let data = (BigUint::from(1u8) << 1023) | big(0xab);
+        let data = (big(1) << 1023u32) | big(0xab);
         memory.put(&data, u128::MAX, 128, 0x80, 0);
         memory.put(&big(0xcd), 1, 128, 0x80, 1);
         assert_eq!(memory.get(128, 0x80, 0), data);
@@ -243,11 +234,7 @@ mod tests {
         // The written byte stays; at least one of the others differs from 0
         // across reads, almost surely.
         let reads: Vec<_> = (0..8).map(|_| memory.get(4, 0, 0)).collect();
-        assert!(
-            reads
-                .iter()
-                .all(|r| r.iter_u64_digits().next().unwrap_or(0) & 0xff == 0x11)
-        );
+        assert!(reads.iter().all(|r| (*r).as_::<u64>() & 0xff == 0x11));
         assert!(reads.iter().any(|r| *r != big(0x11)));
     }
 

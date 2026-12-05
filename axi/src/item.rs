@@ -1,7 +1,7 @@
 //! An AXI transaction, as tvip's `tvip_axi_item` with its master's and
 //! slave's variants.
 
-use veryl_component::num_bigint::BigUint;
+use verald::bnum::types::U1024;
 
 use verald::prelude::{ItemEvent, RandEnum, constraint_fn, constraints, randomize, sequence_item};
 use verald::random::{ConstraintName, FieldName};
@@ -174,7 +174,7 @@ pub struct AxiItem {
     pub qos: u8,
     /// A beat each, at most 1024 bits.
     #[rand(width = 1024)]
-    pub data: Vec<BigUint>,
+    pub data: Vec<U1024>,
     #[rand]
     pub strobe: Vec<u128>,
     /// A beat each for a read, one for a write.

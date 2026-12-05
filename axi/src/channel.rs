@@ -3,7 +3,7 @@
 //! sides share their threads through these traits, as tvip's components
 //! share theirs through `write_component` and virtual functions.
 
-use veryl_component::num_bigint::BigUint;
+use verald::bnum::types::U1024;
 
 use verald_vip_common::DelayConfig;
 
@@ -45,7 +45,7 @@ pub(crate) trait WriteDataSample: Channel {
     /// Waits until `wready` is high, now or at a later edge.
     async fn wait_ready(&mut self);
     /// The beat's data and strobe.
-    fn sample(&self) -> (BigUint, u128);
+    fn sample(&self) -> (U1024, u128);
     fn last(&self, config: &AxiConfig) -> bool;
 }
 
@@ -67,7 +67,7 @@ pub(crate) trait ResponseSample: Channel {
     fn id(&self, config: &AxiConfig) -> u32;
     fn response(&self) -> AxiResponse;
     /// A read's data; `None` for a write's response.
-    fn data(&self) -> Option<BigUint>;
+    fn data(&self) -> Option<U1024>;
     fn last(&self, config: &AxiConfig) -> bool;
 }
 
@@ -204,7 +204,7 @@ macro_rules! write_data_sample {
                 self.wait(|c| c.axi.wready).await;
             }
 
-            fn sample(&self) -> (veryl_component::num_bigint::BigUint, u128) {
+            fn sample(&self) -> (verald::bnum::types::U1024, u128) {
                 use verald_vip_common::resize;
                 use $crate::axi_pkg;
                 (
@@ -280,7 +280,7 @@ macro_rules! write_response_sample {
                 self.axi.bresp
             }
 
-            fn data(&self) -> Option<veryl_component::num_bigint::BigUint> {
+            fn data(&self) -> Option<verald::bnum::types::U1024> {
                 None
             }
 
@@ -317,7 +317,7 @@ macro_rules! read_response_sample {
                 self.axi.rresp
             }
 
-            fn data(&self) -> Option<veryl_component::num_bigint::BigUint> {
+            fn data(&self) -> Option<verald::bnum::types::U1024> {
                 Some(verald_vip_common::resize(
                     &self.axi.rdata,
                     $crate::axi_pkg::DATA_WIDTH,

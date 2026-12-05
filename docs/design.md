@@ -111,16 +111,19 @@ examples/axi/    a testbench of the VIP (master and slave connected)
 ### Types in the modports and in the items
 
 The Rust type `import!` gives a signal follows its width (`u8` to `u128`,
-`BigUint` beyond 128 bits), so it changes with the properties. The two are
+`bnum`'s `U256` .. beyond 128 bits), so it changes with the properties. The two are
 kept apart:
 
 | | Types |
 |---|---|
 | the modports (clocking blocks) | generated from `axi_pkg` / `axi_if`, at the properties' widths |
-| items, `Memory`, sequences, randomization | fixed: ID `u32`, address `u64`, data `BigUint`, strobe `u128` |
+| items, `Memory`, sequences, randomization | fixed: ID `u32`, address `u64`, data `U1024`, strobe `u128` |
 
 - The fixed types hold the largest widths, so the VIP's own code is
   written once, whatever a project's widths.
+- The data is `bnum`'s `U1024` (`verald::bnum`), AXI's widest: `Copy`,
+  and held inline, so a beat is sampled, stored and compared without an
+  allocation; it replaced `BigUint`, which allocated for each.
 - Values are converted only where a driver or a monitor reads or writes
   its clocking block, with `common`'s `resize` (see
   [Converting values](#converting-values)).
@@ -177,7 +180,7 @@ width given at run time, a beat `index` of a burst of `burst_size`-byte
 beats from `base` starting at `(base & !(burst_size - 1)) + burst_size *
 index`, its bytes on the lanes of the address modulo the bus's bytes.
 
-- It holds the items' fixed types (address `u64`, data `BigUint`, strobe
+- It holds the items' fixed types (address `u64`, data `U1024`, strobe
   `u128`), so it is not generic.
 - Bytes are kept in lines of 128 bytes (the widest bus's) with a mask of
   the bytes written, in a `HashMap` by line: a beat never crosses a line
@@ -193,9 +196,9 @@ type to another through the component SDK's `Packed` (its `pack` into
 words, its `unpack` from them), which the generated types and the items'
 fixed types all implement; a narrower type truncates, as a SystemVerilog
 assignment does. The width is the bus's, from `axi_pkg`'s constants. Up to
-128 bits the words stay on the stack.
+1024 bits (the widest bus's data) the words stay on the stack.
 
-- A trait of `common`'s own over `u8` to `u128` and `BigUint` was set
+- A trait of `common`'s own over `u8` to `u128` and `U1024` was set
   aside for `Packed`, which already covers them. verald-random's
   `RandValue` was not taken: it converts through `BigInt` and panics
   rather than truncates.

@@ -2,8 +2,8 @@
 //! (tvip's access sequence and its write and read sequences), and the
 //! proxy for calling them from a test.
 
+use verald::bnum::types::U1024;
 use verald::prelude::*;
-use veryl_component::num_bigint::BigUint;
 
 use crate::AxiBurstType;
 use crate::item::{AxiAccessType, AxiItem, AxiItemHandle};
@@ -39,7 +39,7 @@ pub trait AxiMasterSequence:
     /// A write of `data`, a beat each, from `address`: an incrementing
     /// burst of beats of the data's width, every byte written, the rest
     /// (ID, delays, ..) random. Returns the item with its response.
-    async fn write(&mut self, address: u64, data: &[BigUint]) -> Result<AxiItem, TestError> {
+    async fn write(&mut self, address: u64, data: &[U1024]) -> Result<AxiItem, TestError> {
         let mut item = self.request(AxiAccessType::Write, address, data.len())?;
         let strobe = full_strobe(self.config().strobe_width());
         item.data = data.to_vec();

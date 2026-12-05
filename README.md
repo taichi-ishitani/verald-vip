@@ -6,9 +6,9 @@ the UVM-style verification framework in Rust for
 
 > **Status:** in development and not released. The AXI VIP's agents and
 > its example's tests work; its assertions are next. Like Verald, it needs
-> Veryl with veryl-lang/veryl#3809, not released yet: the nightly Veryl
-> (`veryl +nightly`), with `veryl-component` from that pull request's
-> merge commit.
+> Veryl with veryl-lang/veryl#3815, not merged yet: Veryl built from that
+> pull request's commit (`veryl +local`), with `veryl-component` from the
+> same commit.
 
 ## Contents
 

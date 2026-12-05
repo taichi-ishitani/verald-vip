@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use verald::bnum::types::U1024;
 use verald::prelude::randomize_with;
 use verald::random::set_seed;
 use verald_axi::{
@@ -9,7 +10,6 @@ use verald_axi::{
     AxiResponse, burst_bytes,
 };
 use verald_vip_common::DelayConfig;
-use veryl_component::num_bigint::BigUint;
 
 fn config() -> AxiConfig {
     AxiConfig {
@@ -95,7 +95,11 @@ fn a_request_follows_the_configuration() {
             assert_eq!(item.strobe.len(), beats);
             assert_eq!(item.write_data_delay.len(), beats);
             assert_eq!(item.response_ready_delay.len(), 1);
-            assert!(item.data.iter().all(|d| d.bits() <= 64));
+            assert!(
+                item.data
+                    .iter()
+                    .all(|d| U1024::BITS - d.leading_zeros() <= 64)
+            );
             assert!(item.strobe.iter().all(|s| *s < 256));
         } else {
             assert!(item.data.is_empty() && item.strobe.is_empty());
@@ -184,7 +188,11 @@ fn a_response_keeps_the_request() {
             )
         );
         assert_eq!(item.data.len(), 4);
-        assert!(item.data.iter().all(|d| d.bits() <= 64));
+        assert!(
+            item.data
+                .iter()
+                .all(|d| U1024::BITS - d.leading_zeros() <= 64)
+        );
         assert_eq!(item.response.len(), 4);
         assert!(
             item.response
@@ -208,7 +216,7 @@ fn a_response_keeps_the_request() {
         access_type == AxiAccessType::Write;
     })
     .unwrap();
-    let data: Vec<BigUint> = item.data.clone();
+    let data: Vec<U1024> = item.data.clone();
     item.response_mode();
     item.randomize(&c).unwrap();
     assert_eq!(item.data, data);

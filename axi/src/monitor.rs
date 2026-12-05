@@ -4,9 +4,9 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::convert::Infallible;
 
+use verald::bnum::types::U1024;
 use verald::prelude::*;
 use verald::tb::runtime::{fork_scope, run_with_reset};
-use veryl_component::num_bigint::BigUint;
 
 use crate::axi_if;
 use crate::channel::{
@@ -315,7 +315,7 @@ async fn write_data_thread<C: WriteDataSample>(
     stores: &Stores,
     ports: &Ports,
 ) {
-    let mut current: Option<(AxiItemHandle, Vec<BigUint>, Vec<u128>)> = None;
+    let mut current: Option<(AxiItemHandle, Vec<U1024>, Vec<u128>)> = None;
     loop {
         cb.wait_valid().await;
         if current.is_none() {

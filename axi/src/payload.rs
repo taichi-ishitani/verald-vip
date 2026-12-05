@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 
-use veryl_component::num_bigint::BigUint;
+use verald::bnum::types::U1024;
 
 use crate::AxiResponse;
 use crate::item::AxiItemHandle;
@@ -12,7 +12,7 @@ use crate::item::AxiItemHandle;
 pub(crate) struct Payload {
     pub item: AxiItemHandle,
     responses: Vec<AxiResponse>,
-    data: Vec<BigUint>,
+    data: Vec<U1024>,
 }
 
 impl Payload {
@@ -30,7 +30,7 @@ impl Payload {
     }
 
     /// Stores a beat: its response, and a read's data.
-    pub fn store(&mut self, response: AxiResponse, data: Option<BigUint>) {
+    pub fn store(&mut self, response: AxiResponse, data: Option<U1024>) {
         self.responses.push(response);
         if let Some(data) = data {
             self.data.push(data);
@@ -87,7 +87,7 @@ impl ResponseStore {
         &self,
         id: u32,
         response: AxiResponse,
-        data: Option<BigUint>,
+        data: Option<U1024>,
         last: bool,
     ) -> Option<AxiItemHandle> {
         let mut by_id = self.by_id.borrow_mut();

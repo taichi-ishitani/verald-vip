@@ -20,6 +20,8 @@
 
 use std::cell::RefCell;
 
+use verald::bnum::cast::As;
+use verald::bnum::types::U1024;
 use verald::prelude::*;
 use verald::random::urandom_range;
 use verald_axi::{
@@ -27,7 +29,6 @@ use verald_axi::{
     AxiMasterSequence, AxiMasterSequencer, AxiOrdering, AxiSlaveAgent, burst_bytes,
 };
 use verald_vip_common::DelayConfig;
-use veryl_component::num_bigint::BigUint;
 
 /// The configurations of the two agents, which the specs change.
 pub struct Setup {
@@ -264,12 +265,8 @@ fn compare(config: &AxiConfig, write: &AxiItem, read: &AxiItem, run_context: &Ru
     }
 }
 
-fn byte(data: &BigUint, lane: u64) -> u32 {
-    ((data >> (8 * lane)) & BigUint::from(0xffu8))
-        .to_u32_digits()
-        .first()
-        .copied()
-        .unwrap_or(0)
+fn byte(data: &U1024, lane: u64) -> u32 {
+    (*data >> (8 * lane as u32)).as_::<u8>().into()
 }
 
 /// tvip's sample delays: 0 to 10 cycles, zero, short and long weighted 6,

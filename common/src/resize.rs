@@ -14,8 +14,8 @@ use veryl_component::Packed;
 /// If the bits are no value of `U` (an enum's).
 pub fn resize<T: Packed, U: Packed>(value: &T, width: u32) -> U {
     let words = width.div_ceil(64) as usize;
-    if words <= 2 {
-        let mut buffer = [0u64; 2];
+    if words <= 16 {
+        let mut buffer = [0u64; 16];
         convert(value, &mut buffer[..words], width)
     } else {
         convert(value, &mut vec![0; words], width)
@@ -31,7 +31,8 @@ fn convert<T: Packed, U: Packed>(value: &T, words: &mut [u64], width: u32) -> U 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use veryl_component::num_bigint::BigUint;
+    use verald::bnum::cast::As;
+    use verald::bnum::types::U1024;
 
     #[test]
     fn between_integers() {
@@ -42,14 +43,12 @@ mod tests {
     }
 
     #[test]
-    fn with_biguint() {
-        let wide = (BigUint::from(1u8) << 1000) | BigUint::from(0x55u8);
-        assert_eq!(resize::<BigUint, BigUint>(&wide, 1024), wide);
-        assert_eq!(resize::<BigUint, u32>(&wide, 32), 0x55);
-        assert_eq!(
-            resize::<u128, BigUint>(&u128::MAX, 128),
-            BigUint::from(u128::MAX)
-        );
-        assert_eq!(resize::<u128, BigUint>(&u128::MAX, 4), BigUint::from(0xfu8));
+    fn with_wide_integers() {
+        let one: U1024 = 1u8.as_();
+        let wide = (one << 1000u32) | 0x55u8.as_::<U1024>();
+        assert_eq!(resize::<U1024, U1024>(&wide, 1024), wide);
+        assert_eq!(resize::<U1024, u32>(&wide, 32), 0x55);
+        assert_eq!(resize::<u128, U1024>(&u128::MAX, 128), u128::MAX.as_());
+        assert_eq!(resize::<u128, U1024>(&u128::MAX, 4), 0xfu8.as_());
     }
 }
