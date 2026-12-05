@@ -2,11 +2,10 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::convert::Infallible;
 
 use verald::bnum::types::U1024;
 use verald::prelude::*;
-use verald::tb::runtime::{fork_scope, run_with_reset};
+use verald::tb::runtime::fork_scope;
 
 use crate::axi_if;
 use crate::channel::{
@@ -156,7 +155,6 @@ pub struct AxiMonitor {
     #[request_port]
     request_port: AnalysisPort<AxiItemHandle>,
     ports: Ports,
-    areset: Reset,
     aw: AwCb,
     w: WCb,
     b: BCb,
@@ -176,6 +174,9 @@ impl Component for AxiMonitor {
         let axi = Some(path);
         let item_port = AnalysisPort::new();
         let request_port = AnalysisPort::new();
+        // Follows the bus's reset: `run` stops at its assertion, and starts
+        // at its release, the first time too.
+        scope.reset(&format!("{path}.areset"))?;
         Ok(AxiMonitor {
             ports: Ports {
                 begin: request_port.clone(),
@@ -186,7 +187,6 @@ impl Component for AxiMonitor {
             },
             item_port,
             request_port,
-            areset: scope.reset(&format!("{path}.areset"))?,
             aw: scope.clocking_with(AwCbPaths {
                 aclk,
                 axi,
@@ -219,38 +219,34 @@ impl Component for AxiMonitor {
 
     async fn run(&mut self, run_context: &mut RunContext) -> Result<(), TestError> {
         let run_context: &RunContext = run_context;
-        let areset = self.areset;
-        let never: Result<Infallible, TestError> = run_with_reset(
-            areset,
-            self,
-            |m| m.stores.clear(),
-            async |m| {
-                let config = m.context.config();
-                fork_scope(async |scope| {
-                    scope.fork(address_thread(&mut m.aw, config, &m.stores, &m.ports));
-                    scope.fork(write_data_thread(&mut m.w, config, &m.stores, &m.ports));
-                    scope.fork(response_thread(
-                        &mut m.b,
-                        config,
-                        &m.stores,
-                        &m.ports,
-                        run_context,
-                    ));
-                    scope.fork(address_thread(&mut m.ar, config, &m.stores, &m.ports));
-                    scope.fork(response_thread(
-                        &mut m.r,
-                        config,
-                        &m.stores,
-                        &m.ports,
-                        run_context,
-                    ));
-                })
-                .await;
-                unreachable!("the channels' threads never end")
-            },
-        )
+        let m = self;
+        let config = m.context.config();
+        fork_scope(async |scope| {
+            scope.fork(address_thread(&mut m.aw, config, &m.stores, &m.ports));
+            scope.fork(write_data_thread(&mut m.w, config, &m.stores, &m.ports));
+            scope.fork(response_thread(
+                &mut m.b,
+                config,
+                &m.stores,
+                &m.ports,
+                run_context,
+            ));
+            scope.fork(address_thread(&mut m.ar, config, &m.stores, &m.ports));
+            scope.fork(response_thread(
+                &mut m.r,
+                config,
+                &m.stores,
+                &m.ports,
+                run_context,
+            ));
+        })
         .await;
-        never.map(|_| ())
+        unreachable!("the channels' threads never end")
+    }
+
+    /// At a reset: the transfers being gathered are dropped.
+    fn reset(&mut self, _reset_context: &mut ResetContext) {
+        self.stores.clear();
     }
 }
 

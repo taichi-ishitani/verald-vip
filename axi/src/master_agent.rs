@@ -2,10 +2,9 @@
 //! driver (its write and read sub-drivers in one), sequencer and agent.
 
 use std::collections::HashSet;
-use std::convert::Infallible;
 
 use verald::prelude::*;
-use verald::tb::runtime::{fork_scope, run_with_reset};
+use verald::tb::runtime::fork_scope;
 
 use crate::axi_if;
 use crate::channel::{
@@ -148,7 +147,6 @@ pub struct AxiMasterDriver {
     context: AxiContext,
     #[seq_item_port]
     port: SeqItemPort<AxiItem>,
-    areset: Reset,
     aw: AwCb,
     w: WCb,
     b: BCb,
@@ -166,9 +164,11 @@ impl Component for AxiMasterDriver {
         let aclk = format!("{path}.aclk");
         let aclk = Some(aclk.as_str());
         let axi = Some(path);
+        // Follows the bus's reset: `run` stops at its assertion, and starts
+        // at its release, the first time too.
+        scope.reset(&format!("{path}.areset"))?;
         Ok(AxiMasterDriver {
             port: SeqItemPort::new(),
-            areset: scope.reset(&format!("{path}.areset"))?,
             aw: scope.clocking_with(AwCbPaths {
                 aclk,
                 axi,
@@ -201,43 +201,36 @@ impl Component for AxiMasterDriver {
 
     async fn run(&mut self, run_context: &mut RunContext) -> Result<(), TestError> {
         let run_context: &RunContext = run_context;
-        let areset = self.areset;
-        let never: Result<Infallible, TestError> =
-            run_with_reset(areset, self, AxiMasterDriver::reset, async |d| {
-                let config = d.context.config();
-                let q = &d.queues;
-                fork_scope(async |scope| {
-                    scope.fork(receive_thread(&d.port, q));
-                    scope.fork(address_thread(&mut d.aw, &q.aw, config));
-                    scope.fork(write_data_thread(&mut d.w, &q.w, config));
-                    scope.fork(response_thread(
-                        &mut d.b,
-                        &q.write_responses,
-                        &d.port,
-                        config,
-                        run_context,
-                    ));
-                    scope.fork(address_thread(&mut d.ar, &q.ar, config));
-                    scope.fork(response_thread(
-                        &mut d.r,
-                        &q.read_responses,
-                        &d.port,
-                        config,
-                        run_context,
-                    ));
-                })
-                .await;
-                unreachable!("the channels' threads never end")
-            })
-            .await;
-        never.map(|_| ())
+        let d = self;
+        let config = d.context.config();
+        let q = &d.queues;
+        fork_scope(async |scope| {
+            scope.fork(receive_thread(&d.port, q));
+            scope.fork(address_thread(&mut d.aw, &q.aw, config));
+            scope.fork(write_data_thread(&mut d.w, &q.w, config));
+            scope.fork(response_thread(
+                &mut d.b,
+                &q.write_responses,
+                &d.port,
+                config,
+                run_context,
+            ));
+            scope.fork(address_thread(&mut d.ar, &q.ar, config));
+            scope.fork(response_thread(
+                &mut d.r,
+                &q.read_responses,
+                &d.port,
+                config,
+                run_context,
+            ));
+        })
+        .await;
+        unreachable!("the channels' threads never end")
     }
-}
 
-impl AxiMasterDriver {
     /// At a reset: the items in flight are ended and dropped (their
     /// responses too), the valids low and the readies at rest.
-    fn reset(&mut self) {
+    fn reset(&mut self, _reset_context: &mut ResetContext) {
         self.queues
             .clear(&self.port)
             .expect("the driver's port is connected");

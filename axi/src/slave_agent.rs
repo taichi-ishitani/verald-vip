@@ -4,11 +4,10 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
-use std::convert::Infallible;
 
 use verald::prelude::*;
 use verald::random::{urandom, urandom_range};
-use verald::tb::runtime::{fork_scope, run_with_reset};
+use verald::tb::runtime::fork_scope;
 use verald_vip_common::{DelayConfig, Memory, resize};
 
 use crate::AxiResponse;
@@ -209,7 +208,6 @@ pub struct AxiSlaveDriver {
     context: AxiContext,
     #[seq_item_port]
     port: SeqItemPort<AxiItemHandle>,
-    areset: Reset,
     aclk: Clock,
     aw: AwCb,
     w: WCb,
@@ -233,9 +231,11 @@ impl Component for AxiSlaveDriver {
             axi,
             ..Default::default()
         })?;
+        // Follows the bus's reset: `run` stops at its assertion, and starts
+        // at its release, the first time too.
+        scope.reset(&format!("{path}.areset"))?;
         Ok(AxiSlaveDriver {
             port: SeqItemPort::new(),
-            areset: scope.reset(&format!("{path}.areset"))?,
             aclk: aw.aclk,
             aw,
             w: scope.clocking_with(WCbPaths {
@@ -264,34 +264,27 @@ impl Component for AxiSlaveDriver {
     }
 
     async fn run(&mut self, _run_context: &mut RunContext) -> Result<(), TestError> {
-        let areset = self.areset;
-        let never: Result<Infallible, TestError> =
-            run_with_reset(areset, self, AxiSlaveDriver::reset, async |d| {
-                let config = d.context.config();
-                let q = &d.queues;
-                let aclk = d.aclk;
-                fork_scope(async |scope| {
-                    scope.fork(receive_thread(&d.port, q));
-                    scope.fork(ready_thread(&mut d.aw, &q.aw_ready, config));
-                    scope.fork(ready_thread(&mut d.w, &q.w_ready, config));
-                    scope.fork(ready_thread(&mut d.ar, &q.ar_ready, config));
-                    scope.fork(start_delay_thread(aclk, &q.write, config));
-                    scope.fork(start_delay_thread(aclk, &q.read, config));
-                    scope.fork(response_thread(&mut d.b, &q.write.started, config));
-                    scope.fork(response_thread(&mut d.r, &q.read.started, config));
-                })
-                .await;
-                unreachable!("the channels' threads never end")
-            })
-            .await;
-        never.map(|_| ())
+        let d = self;
+        let config = d.context.config();
+        let q = &d.queues;
+        let aclk = d.aclk;
+        fork_scope(async |scope| {
+            scope.fork(receive_thread(&d.port, q));
+            scope.fork(ready_thread(&mut d.aw, &q.aw_ready, config));
+            scope.fork(ready_thread(&mut d.w, &q.w_ready, config));
+            scope.fork(ready_thread(&mut d.ar, &q.ar_ready, config));
+            scope.fork(start_delay_thread(aclk, &q.write, config));
+            scope.fork(start_delay_thread(aclk, &q.read, config));
+            scope.fork(response_thread(&mut d.b, &q.write.started, config));
+            scope.fork(response_thread(&mut d.r, &q.read.started, config));
+        })
+        .await;
+        unreachable!("the channels' threads never end")
     }
-}
 
-impl AxiSlaveDriver {
     /// At a reset: the items in flight are dropped (the monitor ends them),
     /// the valids low and the readies at rest.
-    fn reset(&mut self) {
+    fn reset(&mut self, _reset_context: &mut ResetContext) {
         self.queues.clear();
         let config = self.context.config();
         self.aw.set_ready(AwCb::default_ready(config));

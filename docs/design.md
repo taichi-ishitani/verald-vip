@@ -333,9 +333,11 @@ blocks (`channel.rs`) rather than through a flag and virtual functions.
   `drive_beat` end with the clocking block's `drive`): a thread lowering
   its valid and then waiting for its next item, not for an edge, would
   otherwise leave the valid high until its next tick.
-- Under `run_with_reset`: at a reset the queues are emptied, the items in
-  flight ended (`Transfer::End`), and the driver's valids low and readies
-  at rest. An item in flight asking for its response has it dropped
+- The drivers and the monitor follow the bus's reset
+  (`scope.reset("<path>.areset")`): at its assertion their `run`s stop and
+  their `reset` hooks empty the queues, end the items in flight
+  (`Transfer::End`), and bring the driver's valids low and readies to
+  rest. An item in flight asking for its response has it dropped
   (`drop_response`): its sequence's `get_response` (and `access`)
   returns an error, where tvip's waits on. The items not yet taken stay
   in the sequencer, driven after the reset.
@@ -370,8 +372,8 @@ waiters (an item by ID), for sequences waiting for the bus's items; the
 slave takes its requests through the reactive agent's request FIFO
 instead, and the waiters are left for later.
 
-The drivers take no item until the first reset has ended
-(`run_with_reset` runs nothing before it), as tvip's wait for
+The drivers take no item until the first reset has ended (a component
+following a reset runs from its first release), as tvip's wait for
 `areset_n`'s rising edge: a test may start its traffic at once, and its
 items wait in the sequencer. A bus whose reset never asserts is never
 driven.
