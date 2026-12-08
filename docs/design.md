@@ -8,7 +8,8 @@ it.
 Status: steps 1 to 6 below. The AXI interface, the monitor, the master
 and slave agents and their sequences work, with the delays, out-of-order
 responses and interleaving, and the example runs tvip's sample tests.
-The assertions (step 7) are next.
+Verald's register model runs over AXI4-Lite. The assertions (step 7) are
+next.
 
 - [Layout](#layout)
 - [Dependencies](#dependencies)
@@ -26,6 +27,7 @@ axi/             the Veryl project `verald_axi` and its Rust crate `verald-axi`
   Veryl.toml     [properties] (the widths), [[exports]] (the crate)
   src/           Veryl and Rust side by side
 examples/axi/    a testbench of the VIP (master and slave connected)
+examples/axi_ral/ Verald's register model over the VIP
 ```
 
 - A VIP is a Veryl project with its Rust crate as an `[[exports]]`
@@ -220,8 +222,9 @@ To be designed in detail at each step; the outline:
   delays. See below.
 - The monitors' payload store and base are one struct used by the master's
   and the slave's (composition for tvip's inheritance).
-- Later: the RAL adapter and predictor (with Verald's register model), the
-  protocol's assertions.
+- The register model's front door and subscriber, for AXI4-Lite: see
+  below.
+- Later: the protocol's assertions.
 
 ### The configuration
 
@@ -498,6 +501,38 @@ master's own pace does it for every write instead: an address every 8 to
 write, with or without the bus's delay). The delays are tvip's sample's:
 0 to 10 cycles, zero, short and long weighted 6, 3 and 1; the slave
 answers with each response by tvip's weights (6, 2, 1, 1).
+
+### The register model
+
+`axi/src/ral.rs` supports Verald's register model, for AXI4-Lite only: an
+access is single beats, so neither side splits or assembles bursts.
+Either side used with AXI4 is an error (the front door's at its first
+access, the subscriber's at its build).
+
+- The front door is `RalFrontdoor` on `AxiMasterSequencer`: each access
+  through `AxiMasterBfm`, a beat per bus word the register covers
+  (`beats`, of the register's bytes or the bus's, the fewer). A register
+  narrower than the bus is on the lanes of its address (a 32-bit
+  register at 0x4 of a 64-bit bus on lanes 4 to 7), and a write's
+  strobes are its bytes alone, so a register sharing a bus word with
+  another does not write it (`write`, every byte written, is not used).
+  A beat crossing a bus word is an error. A response of SLVERR or DECERR
+  is the access's error response.
+- The subscriber is `AxiRalSubscriber<M>` (Verald's `#[ral_subscriber]`),
+  on the analysis port (an item at its response's end) of the agent on
+  the register block's side, in that agent's context: what the register
+  block received, which a master's side may not see alone (a bus between
+  them, other masters). An item is one `RalObserved`: the bytes from
+  its address to the end of its bus word, a write's enabled by its
+  strobes. It follows the bus's reset (`<monitor_if>.areset`).
+
+`examples/axi_ral` connects a master and a slave on one AXI4-Lite bus,
+the slave's memory standing for a register block. Its tests are a model's
+accesses (`RalTest`) and Verald's built-in sequences (`HwResetTest`,
+`BitBashTest`); the subscriber checks every read (`ReadCheck::On`). The
+memory is loaded with the registers' reset values at the build, from the
+model's registers (`model.regs()`), as a design's reset would: the slave's
+default sequence answers a read of bytes never written with random data.
 
 ## Steps
 

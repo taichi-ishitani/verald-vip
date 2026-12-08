@@ -10,8 +10,6 @@ them.
 - The sequencers' item waiters (an item by ID from the monitor's ports),
   for sequences waiting for the bus's items ([The monitor and the master
   agent](design.md#the-monitor-and-the-master-agent)).
-- The RAL adapter and predictor, once Verald has its register model
-  ([The AXI VIP](design.md#the-axi-vip)).
 - The protocol's assertions ([The AXI VIP](design.md#the-axi-vip)).
 
 ## Proposals to Veryl

@@ -17,6 +17,8 @@ common/          verald-vip-common: delays, a sparse memory, and helpers
 axi/             the AXI VIP: the Veryl project `verald_axi` and its
                  Rust crate `verald-axi`
 examples/axi/    an example testbench: a master and a slave connected
+examples/axi_ral/
+                 Verald's register model over the VIP (AXI4-Lite)
 docs/            the design notes
 ```
 
@@ -39,6 +41,9 @@ docs/            the design notes
   constrained by the configuration (`AxiConfig`).
 - **Delays**: request and response start delays, write data and
   response beat delays, and each ready's delay, given as weighted ranges.
+- **Register model** (AXI4-Lite): the master's sequencer is the front
+  door of Verald's register model, and `AxiRalSubscriber` predicts a
+  model from the monitor of the register block's side.
 - AXI4 and AXI4-Lite.
 
 See [docs/design.md](docs/design.md) for the design.
@@ -124,12 +129,13 @@ make DELAY=all WAVE=on    # every channel delayed on the bus, with a waveform
 ```
 
 The `Makefile` lists the options (`SEED`, `DELAY`, `WAVE`, `ARGS`,
-`VERYL`). Fetching the git dependencies may need
+`VERYL`). `examples/axi_ral` runs the register model's tests the same
+way (`make`, `make BitBashTest`). Fetching the git dependencies may need
 `CARGO_NET_GIT_FETCH_WITH_CLI=true`.
 
 ## Development
 
-Each crate is a package of its own (`common`, `axi`, `examples/axi`):
+Each crate is a package of its own (`common`, `axi`, `examples/*`):
 test with `cargo test` in each. To build against a local checkout of
 Verald, put a `.cargo/config.toml` (not committed) at the top of this
 repository:

@@ -1,0 +1,9 @@
+[project]
+name = "axi_ral_example"
+version = "0.1.0"
+
+[[components]]
+path = "."
+
+[dependencies]
+verald_axi = { path = "../../axi" }

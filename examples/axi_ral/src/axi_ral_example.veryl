@@ -1,0 +1,24 @@
+/// Runs a test of the register model over the AXI VIP: a master agent and
+/// a slave agent on one AXI4-Lite bus, the slave's memory standing for the
+/// registers. The test is given at run time, as a runtime argument:
+///
+///     veryl +local test --runtime-arg=VERALD_TESTNAME=BitBashTest
+#[test(axi_ral_test)]
+module axi_ral_test {
+    inst clk: $tb::clock_gen;
+    inst rst: $tb::reset_gen ( clk );
+    inst tb : $comp::verald_axi_ral_example;
+    inst axi: verald_axi::axi_if;
+
+    assign axi.aclk   = clk;
+    assign axi.areset = rst;
+
+    initial {
+        tb.set_modport("axi_master", axi.master);
+        tb.set_modport("axi_slave", axi.slave);
+        tb.set_modport("axi_monitor", axi.monitor);
+        tb.start("RalTest");
+        clk.start();
+        rst.assert(clk);
+    }
+}

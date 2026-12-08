@@ -11,7 +11,9 @@
 //! - the slave agent ([`AxiSlaveAgent`]), with the slave's sequences
 //!   ([`AxiSlaveSequence`], [`AxiSlaveDefaultSequence`]) and its memory
 //!   ([`AxiStatus`]), which its data monitor ([`AxiSlaveDataMonitor`])
-//!   writes.
+//!   writes;
+//! - the register model's front door and subscriber, for AXI4-Lite
+//!   ([`AxiRalSubscriber`]).
 
 #![allow(async_fn_in_trait)]
 
@@ -35,6 +37,7 @@ mod master_agent;
 mod master_sequence;
 mod monitor;
 mod payload;
+mod ral;
 mod slave_agent;
 mod slave_sequence;
 
@@ -45,6 +48,7 @@ pub use item::{
 pub use master_agent::{AxiMasterAgent, AxiMasterDriver, AxiMasterSequencer};
 pub use master_sequence::{AxiMasterBfm, AxiMasterSeqBase, AxiMasterSequence};
 pub use monitor::AxiMonitor;
+pub use ral::AxiRalSubscriber;
 pub use slave_agent::{AxiSlaveAgent, AxiSlaveDataMonitor, AxiSlaveDriver, AxiSlaveSequencer};
 pub use slave_sequence::{AxiSlaveDefaultSequence, AxiSlaveSeqBase, AxiSlaveSequence};
 

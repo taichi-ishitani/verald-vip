@@ -533,7 +533,7 @@ impl Component for AxiSlaveDataMonitor {
 impl Subscriber<AxiItemHandle> for AxiSlaveDataMonitor {
     type Id = ();
 
-    fn write(&mut self, (): (), item: &AxiItemHandle) {
+    fn write(&mut self, (): (), item: &AxiItemHandle, _run_context: &mut RunContext) {
         let item = item.borrow();
         // The monitor gives the reads too.
         if !item.is_write() {

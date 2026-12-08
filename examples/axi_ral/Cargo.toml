@@ -1,0 +1,22 @@
+[package]
+name = "axi_ral_example_tb"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+verald = { git = "https://github.com/taichi-ishitani/verald" }
+verald-axi = { path = "../../axi" }
+verald-vip-common = { path = "../../common" }
+# The component derives refer to `::veryl_component`; the same version as
+# Verald's.
+# Unreleased Veryl: veryl-lang/veryl#3815 (`Packed` for `bnum`'s integers),
+# at its branch's commit as Verald's, until a release has it; the examples
+# run with `veryl +local`, built from that commit.
+veryl-component = { git = "https://github.com/taichi-ishitani/veryl", rev = "1b7004e" }
+
+# Standalone package.
+[workspace]
