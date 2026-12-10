@@ -551,7 +551,8 @@ impl Subscriber<AxiItemHandle> for AxiSlaveDataMonitor {
 #[component(sequencer(
     item = AxiItemHandle,
     request = AxiItemHandle,
-    default_sequence = default_sequence
+    default_sequence = default_sequence,
+    default_build
 ))]
 pub struct AxiSlaveSequencer {
     #[context]
@@ -566,17 +567,26 @@ pub struct AxiSlaveSequencer {
     reactive,
     monitor = AxiMonitor,
     sequencer = AxiSlaveSequencer,
-    driver = AxiSlaveDriver,
-    post_build
+    driver = AxiSlaveDriver
 ))]
 pub struct AxiSlaveAgent {}
 
-impl AxiSlaveAgent {
-    /// Adds the data monitor, given the requests the monitor sees.
-    fn post_build(&mut self, scope: &Scope) -> Result<(), TestError> {
+#[component(agent, passive)]
+impl Component for AxiSlaveAgent {
+    type Context = AxiContext;
+
+    /// Makes the parts, and the data monitor, given the requests the
+    /// monitor sees.
+    fn build(scope: &Scope, context: AxiContext) -> Result<Self, TestError> {
+        let (monitor, sequencer, driver) = Self::create_agent_components(scope, &context)?;
         let data_monitor =
-            scope.create_instance::<AxiSlaveDataMonitor>("data_monitor", self.context().clone())?;
-        self.monitor.request_item_port().connect(&data_monitor, ());
-        Ok(())
+            scope.create_instance::<AxiSlaveDataMonitor>("data_monitor", context.clone())?;
+        monitor.request_item_port().connect(&data_monitor, ());
+        Ok(Self {
+            monitor,
+            sequencer,
+            driver,
+            context,
+        })
     }
 }

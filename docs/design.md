@@ -417,7 +417,7 @@ sequence answers each.
   hooks (`get_response_status`, the delays, ..) have no counterpart: a
   test wanting other answers writes its own sequence with the trait's
   methods, or sets the configuration.
-- The agent's `post_build` adds a data monitor (`AxiSlaveDataMonitor`,
+- The agent's `build` adds a data monitor (`AxiSlaveDataMonitor`,
   tvip's slave data monitor), a passive subscriber on the monitor's
   `request_item_port`: it makes the memory at its build at the
   configuration's data width, unless the test set one in the status, and

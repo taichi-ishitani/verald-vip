@@ -385,12 +385,17 @@ fn sample<C: ResponseSample>(
     false
 }
 
-#[component(sequencer(item = AxiItem))]
+#[component(sequencer(item = AxiItem, default_build))]
 pub struct AxiMasterSequencer {
     #[context]
     context: AxiContext,
 }
 
 /// The master agent: a monitor, and when active a sequencer and a driver.
-#[component(agent(monitor = AxiMonitor, sequencer = AxiMasterSequencer, driver = AxiMasterDriver))]
+#[component(agent(
+    monitor = AxiMonitor,
+    sequencer = AxiMasterSequencer,
+    driver = AxiMasterDriver,
+    default_build
+))]
 pub struct AxiMasterAgent {}
