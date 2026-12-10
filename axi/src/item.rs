@@ -271,8 +271,8 @@ impl AxiItem {
         } else {
             data.len() == 0;
         }
-        for i in 0..data.len() {
-            data[i] >> { context.data_width } == 0;
+        for d in data {
+            d >> { context.data_width } == 0;
         }
     }
 
@@ -282,8 +282,8 @@ impl AxiItem {
         } else {
             strobe.len() == 0;
         }
-        for i in 0..strobe.len() {
-            strobe[i] >> { context.strobe_width() } == 0;
+        for s in strobe {
+            s >> { context.strobe_width() } == 0;
         }
     }
 
@@ -297,8 +297,8 @@ impl AxiItem {
         } else {
             write_data_delay.len() == 0;
         }
-        for i in 0..write_data_delay.len() {
-            delay_constraint(write_data_delay[i], { context.write_data_delay.get() });
+        for d in write_data_delay {
+            delay_constraint(d, { context.write_data_delay.get() });
         }
     }
 
@@ -308,11 +308,11 @@ impl AxiItem {
         } else {
             response_ready_delay.len() == burst_length;
         }
-        for i in 0..response_ready_delay.len() {
+        for d in response_ready_delay {
             if access_type == AxiAccessType::Write {
-                delay_constraint(response_ready_delay[i], { context.bready_delay.get() });
+                delay_constraint(d, { context.bready_delay.get() });
             } else {
-                delay_constraint(response_ready_delay[i], { context.rready_delay.get() });
+                delay_constraint(d, { context.rready_delay.get() });
             }
         }
     }
@@ -325,8 +325,8 @@ impl AxiItem {
 
     fn valid_read_data() {
         data.len() == burst_length;
-        for i in 0..data.len() {
-            data[i] >> { context.data_width } == 0;
+        for d in data {
+            d >> { context.data_width } == 0;
         }
     }
 
@@ -336,8 +336,8 @@ impl AxiItem {
         } else {
             response.len() == burst_length;
         }
-        for i in 0..response.len() {
-            dist!(response[i],
+        for r in response {
+            dist!(r,
                 AxiResponse::Okay => each { context.response_weight_okay },
                 AxiResponse::Exokay => each { context.response_weight_exokay },
                 AxiResponse::SlaveError => each { context.response_weight_slave_error },
@@ -359,8 +359,8 @@ impl AxiItem {
         } else {
             write_data_ready_delay.len() == 0;
         }
-        for i in 0..write_data_ready_delay.len() {
-            delay_constraint(write_data_ready_delay[i], { context.wready_delay.get() });
+        for d in write_data_ready_delay {
+            delay_constraint(d, { context.wready_delay.get() });
         }
     }
 
@@ -374,8 +374,8 @@ impl AxiItem {
         } else {
             response_delay.len() == burst_length;
         }
-        for i in 0..response_delay.len() {
-            delay_constraint(response_delay[i], { context.response_delay.get() });
+        for d in response_delay {
+            delay_constraint(d, { context.response_delay.get() });
         }
     }
 
