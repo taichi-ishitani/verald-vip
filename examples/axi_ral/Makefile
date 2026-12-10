@@ -8,7 +8,7 @@
 #                         with more runtime arguments
 
 TESTS := RalTest HwResetTest BitBashTest
-VERYL ?= veryl +local
+VERYL ?= veryl +nightly
 
 .PHONY: all clean $(TESTS)
 
