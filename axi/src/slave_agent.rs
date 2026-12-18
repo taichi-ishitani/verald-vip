@@ -278,8 +278,7 @@ impl Component for AxiSlaveDriver {
             scope.fork(response_thread(&mut d.b, &q.write.started, config));
             scope.fork(response_thread(&mut d.r, &q.read.started, config));
         })
-        .await;
-        unreachable!("the channels' threads never end")
+        .await
     }
 
     /// At a reset: the items in flight are dropped (the monitor ends them),
@@ -300,14 +299,10 @@ impl Component for AxiSlaveDriver {
 
 /// Takes each item as it comes: its ready delays to the request channels,
 /// the item to its access's start delay.
-async fn receive_thread(port: &SeqItemPort<AxiItemHandle>, q: &Queues) {
+async fn receive_thread(port: &SeqItemPort<AxiItemHandle>, q: &Queues) -> Result<(), TestError> {
     loop {
-        // The agent connects the port: neither fails.
-        let item = port
-            .get_next_item()
-            .await
-            .expect("the driver's port is connected");
-        port.item_done().expect("the driver's port is connected");
+        let item = port.get_next_item().await?;
+        port.item_done()?;
         let item = item.borrow().clone();
         // A request a reset cut short, sent after it.
         if item.ended() {
@@ -332,7 +327,11 @@ async fn receive_thread(port: &SeqItemPort<AxiItemHandle>, q: &Queues) {
 
 /// A request channel's ready: at rest high, it goes low for the delay after
 /// each valid; at rest low, it goes high for one cycle after the delay.
-async fn ready_thread<C: AcceptDrive>(cb: &mut C, delays: &ReadyDelays, config: &AxiConfig) {
+async fn ready_thread<C: AcceptDrive>(
+    cb: &mut C,
+    delays: &ReadyDelays,
+    config: &AxiConfig,
+) -> Result<(), TestError> {
     loop {
         cb.wait_valid().await;
         let delay = delays.next(|| C::ready_delay(config));
@@ -357,7 +356,7 @@ async fn ready_thread<C: AcceptDrive>(cb: &mut C, delays: &ReadyDelays, config: 
 /// processes its requests in parallel. A queue's first starts at 0, and the
 /// next in its queue as soon as it is first with its delay out: the
 /// responses keep their queue's order.
-async fn start_delay_thread(aclk: Clock, side: &Side, config: &AxiConfig) {
+async fn start_delay_thread(aclk: Clock, side: &Side, config: &AxiConfig) -> Result<(), TestError> {
     let mut waiting: BTreeMap<u32, VecDeque<(AxiItemHandle, u32)>> = BTreeMap::new();
     loop {
         if waiting.is_empty() {
@@ -426,7 +425,7 @@ async fn response_thread<C: ResponseDrive>(
     cb: &mut C,
     started: &Fifo<(u32, AxiItemHandle)>,
     config: &AxiConfig,
-) {
+) -> Result<(), TestError> {
     let mut queues: BTreeMap<u32, VecDeque<AxiItemHandle>> = BTreeMap::new();
     let mut active: Vec<Active> = Vec::new();
     loop {

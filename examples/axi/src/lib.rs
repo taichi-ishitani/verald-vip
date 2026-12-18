@@ -18,8 +18,6 @@
 
 #![allow(async_fn_in_trait)]
 
-use std::cell::RefCell;
-
 use verald::bnum::cast::As;
 use verald::bnum::types::U1024;
 use verald::prelude::*;
@@ -132,22 +130,17 @@ impl Sequence for WriteReadSequence {
         let sequencer = self.sequencer_handle().clone();
         let parent: &Self = self;
         for by_item in [false, true] {
-            let failures = RefCell::new(Vec::new());
             fork_scope(async |scope| {
                 for region in 0..20 {
-                    let (sequencer, failures) = (&sequencer, &failures);
+                    let sequencer = &sequencer;
                     scope.fork(async move {
-                        let mut access = WriteReadAccess::new(region, by_item);
-                        if let Err(error) = access.start_from(sequencer, parent).await {
-                            failures.borrow_mut().push(error);
-                        }
+                        WriteReadAccess::new(region, by_item)
+                            .start_from(sequencer, parent)
+                            .await
                     });
                 }
             })
-            .await;
-            if let Some(error) = failures.into_inner().into_iter().next() {
-                return Err(error);
-            }
+            .await?;
         }
         Ok(())
     }

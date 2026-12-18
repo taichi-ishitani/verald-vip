@@ -224,8 +224,7 @@ impl Component for AxiMasterDriver {
                 run_context,
             ));
         })
-        .await;
-        unreachable!("the channels' threads never end")
+        .await
     }
 
     /// At a reset: the items in flight are ended and dropped (their
@@ -246,14 +245,10 @@ impl Component for AxiMasterDriver {
 }
 
 /// Takes each item as it comes and hands it to the channels.
-async fn receive_thread(port: &SeqItemPort<AxiItem>, q: &Queues) {
+async fn receive_thread(port: &SeqItemPort<AxiItem>, q: &Queues) -> Result<(), TestError> {
     loop {
-        // The agent connects the port: neither fails.
-        let item = port
-            .get_next_item()
-            .await
-            .expect("the driver's port is connected");
-        port.item_done().expect("the driver's port is connected");
+        let item = port.get_next_item().await?;
+        port.item_done()?;
         if item.borrow().is_write() {
             q.aw.push(item.clone());
             q.w.push(item.clone());
@@ -271,7 +266,7 @@ async fn address_thread<C: AddressDrive>(
     cb: &mut C,
     queue: &Fifo<AxiItemHandle>,
     config: &AxiConfig,
-) {
+) -> Result<(), TestError> {
     loop {
         let item = queue.get().await;
         let delay = item.borrow().start_delay;
@@ -290,7 +285,7 @@ async fn write_data_thread<C: WriteDataDrive>(
     cb: &mut C,
     queue: &Fifo<AxiItemHandle>,
     config: &AxiConfig,
-) {
+) -> Result<(), TestError> {
     loop {
         let item = queue.get().await;
         let beats = usize::from(item.borrow().burst_length);
@@ -323,7 +318,7 @@ async fn response_thread<C: ResponseSample + ReadyDrive>(
     port: &SeqItemPort<AxiItem>,
     config: &AxiConfig,
     run_context: &RunContext,
-) {
+) -> Result<(), TestError> {
     let mut current: Option<u32> = None;
     loop {
         cb.wait_valid().await;
@@ -344,7 +339,7 @@ async fn response_thread<C: ResponseSample + ReadyDrive>(
             None => 0,
         };
         if C::default_ready(config) {
-            if !sample(cb, store, port, config, id) {
+            if !sample(cb, store, port, config, id)? {
                 current = None;
             }
             if delay > 0 {
@@ -356,7 +351,7 @@ async fn response_thread<C: ResponseSample + ReadyDrive>(
             cb.wait_cycles(delay).await;
             cb.set_ready(true);
             cb.wait_cycles(1).await;
-            if !sample(cb, store, port, config, id) {
+            if !sample(cb, store, port, config, id)? {
                 current = None;
             }
             cb.set_ready(false);
@@ -372,17 +367,16 @@ fn sample<C: ResponseSample>(
     port: &SeqItemPort<AxiItem>,
     config: &AxiConfig,
     id: u32,
-) -> bool {
+) -> Result<bool, TestError> {
     let Some(item) = store.store(id, cb.response(), cb.data(), cb.last(config)) else {
-        return true;
+        return Ok(true);
     };
     end_response(&item);
     if item.borrow().need_response {
         let response = item.borrow().clone();
-        port.put_response(&item, response)
-            .expect("the driver's port is connected");
+        port.put_response(&item, response)?;
     }
-    false
+    Ok(false)
 }
 
 #[component(sequencer(item = AxiItem, default_build))]

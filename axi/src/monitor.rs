@@ -240,8 +240,7 @@ impl Component for AxiMonitor {
                 run_context,
             ));
         })
-        .await;
-        unreachable!("the channels' threads never end")
+        .await
     }
 
     /// At a reset: the transfers being gathered are dropped.
@@ -274,7 +273,7 @@ async fn address_thread<C: AddressSample>(
     config: &AxiConfig,
     stores: &Stores,
     ports: &Ports,
-) {
+) -> Result<(), TestError> {
     let write = C::ACCESS == AxiAccessType::Write;
     loop {
         cb.wait_valid().await;
@@ -310,7 +309,7 @@ async fn write_data_thread<C: WriteDataSample>(
     config: &AxiConfig,
     stores: &Stores,
     ports: &Ports,
-) {
+) -> Result<(), TestError> {
     let mut current: Option<(AxiItemHandle, Vec<U1024>, Vec<u128>)> = None;
     loop {
         cb.wait_valid().await;
@@ -355,7 +354,7 @@ async fn response_thread<C: ResponseSample>(
     stores: &Stores,
     ports: &Ports,
     run_context: &RunContext,
-) {
+) -> Result<(), TestError> {
     let store = stores.responses(C::ACCESS);
     let mut current: Option<u32> = None;
     loop {

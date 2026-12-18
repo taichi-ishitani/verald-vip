@@ -345,9 +345,9 @@ blocks (`channel.rs`) rather than through a flag and virtual functions.
   (`<path>.aclk`, `<path>.areset`). The threads never end, so they are
   forked (`fork_scope`, `scope.fork`: SV's `fork .. join_none`) rather
   than joined, and the scope dropped at a reset drops them. They return
-  nothing: the only failures (the driver's port unconnected) cannot
-  happen once the agent has connected it, and would be the VIP's own
-  bug, so they panic. The threads share their queues through `&` (a
+  `Result<(), TestError>`, as every forked task does, and `run` returns
+  the scope's result: a thread's error (the driver's port unconnected)
+  ends `run` with it. The threads share their queues through `&` (a
   `Fifo`, or a `RefCell` borrowed within one step).
 - A driver's channel traits drive a value at once (`drive_request`,
   `drive_beat` end with the clocking block's `drive`): a thread lowering
