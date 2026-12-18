@@ -6,8 +6,9 @@ license = "MIT"
 publish = false
 
 [dependencies]
-# For the random numbers (`urandom_range`), drawn from the caller's seed.
-verald = { git = "https://github.com/taichi-ishitani/verald", default-features = false, features = ["random"] }
+# For the random numbers (`urandom_range`), drawn from the caller's seed,
+# and the runtime's FIFO (`IdPool`).
+verald = { git = "https://github.com/taichi-ishitani/verald", default-features = false, features = ["random", "tb"] }
 # `Packed`: the same trait as the code `import!` generates implements.
 # Unreleased Veryl: veryl-lang/veryl#3815 (`Packed` for `bnum`'s integers),
 # at the nightly's commit as Verald's, until a release has it; the examples

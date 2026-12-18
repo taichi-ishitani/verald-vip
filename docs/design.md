@@ -144,7 +144,8 @@ kept apart:
 | `tvip_common_item` | not taken: tvip-axi does not use its `ipg` |
 | `tvip_clock_if`, `tvip_reset_if` | not taken: the test module makes the clock and the reset, and connects them to the interface |
 | tue's base (configuration and status, reactive agent, param monitor, `tue_fifo`) | Verald's own (`InstanceContext`, `#[component(agent(reactive, ..))]`, the monitor's helpers, `Fifo`) |
-| `tue_id_manager` and the other parts for VIPs | not needed by tvip-axi; left on Verald's list |
+| `tue_id_manager` | `common`: `IdPool`, the IDs a master gives its requests |
+| the other parts for VIPs (`tue_sequence_item_dispatcher`, `tue_address_allocator`) | not needed by tvip-axi; left on Verald's list |
 
 ## The common parts
 
@@ -174,6 +175,22 @@ weight and a value within it uniformly; one with `max <= min` is `min`.
   alone by constants without SAT, so a pick takes 2–4 µs (release); it
   draws from the seed of the component or the sequence calling it, so
   random stability holds with no generator passed in.
+
+### IDs
+
+`IdPool` is tue's `tue_id_manager`: a pool of IDs, made full
+(`IdPool::new(0..16)`), from which `get().await` takes a free one, waiting
+while none is, and `put(id)` gives one back. When an ID is given back (at
+its request's end, at its response's, ..) is the user's to decide.
+
+- It is a `Fifo` of the free IDs: they are taken in the order they were
+  given back, and a caller waiting in `get` is woken by a `put` as a
+  `Fifo`'s getter is.
+- It works through `&self`, as Verald's `Fifo` does, and clones share the
+  pool: a sequence's body takes IDs while the tasks it forked give them
+  back.
+- Its IDs are any type (`IdPool<T = u32>`); it does not check that an ID
+  given back was taken.
 
 ### The memory
 
