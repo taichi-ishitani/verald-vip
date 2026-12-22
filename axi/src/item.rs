@@ -206,10 +206,11 @@ pub struct AxiItem {
 
 #[constraints]
 impl AxiItem {
-    /// The access and the length first: the arrays are then solved with
-    /// them as constants, each element alone where its constraints allow.
+    /// The access and the length first, together: the arrays are then
+    /// solved with them as constants, each element alone where its
+    /// constraints allow.
     fn solve_order() {
-        solve_before(
+        solve_order(
             [access_type, burst_length],
             [
                 data,

@@ -290,7 +290,7 @@ handle's alias, `AxiItemHandle`. Its fields:
 
 Data, strobes, responses and the per-beat delays are `Vec`s whose
 lengths follow `access_type` and `burst_length`. The item names
-`solve_before([access_type, burst_length], [the Vecs])`, so that Verald
+`solve_order([access_type, burst_length], [the Vecs])`, so that Verald
 fixes the two with the lengths and solves each element alone: a write or
 read of 256 beats of 1024 bits takes about 10 ms (release), against 0.6
 s or no solution in 10 s without it.
